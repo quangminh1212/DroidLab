@@ -21,12 +21,13 @@ class RelayService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // startForegroundService() obliges us to call startForeground() even if we then bail out.
+        startForeground()
         val invite = intent?.getStringExtra(EXTRA_INVITE)?.let(Invite::parse)
         if (invite == null) {
             stopSelf()
             return START_NOT_STICKY
         }
-        startForeground()
         shutdown()
         val a = RelayAgent(invite) { publish(it) }
         agent = a
