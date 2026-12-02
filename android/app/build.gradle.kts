@@ -29,5 +29,8 @@ android {
 dependencies {
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    // zxing-android-embedded 4.x does not bring AndroidX itself; CaptureActivity crashes with
+    // NoClassDefFoundError (ContextCompat) without it.
+    implementation("androidx.core:core:1.13.1")
     testImplementation(kotlin("test"))
 }

@@ -87,9 +87,13 @@ class MainActivity : Activity() {
         runCatching { Settings.Global.getInt(contentResolver, key, 0) == 1 }.getOrDefault(false)
 
     @Suppress("DEPRECATION")
-    private fun wifiAddress(): String? {
+    private fun wifiAddress(): String? = runCatching { wifiAddressUnsafe() }.getOrNull()
+
+    @Suppress("DEPRECATION")
+    private fun wifiAddressUnsafe(): String? {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val caps = cm.getNetworkCapabilities(cm.activeNetwork) ?: return null
+        val net = cm.activeNetwork ?: return null
+        val caps = cm.getNetworkCapabilities(net) ?: return null
         if (!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) return null
         val ip = (applicationContext.getSystemService(Context.WIFI_SERVICE) as WifiManager)
             .connectionInfo?.ipAddress ?: return null
