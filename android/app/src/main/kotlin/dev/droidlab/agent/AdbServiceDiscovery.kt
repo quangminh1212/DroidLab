@@ -5,6 +5,7 @@ import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
 import android.os.Looper
+import dev.droidlab.agent.relay.Advertised
 
 /**
  * Watches mDNS for the phone's own Wireless debugging services, so the app can show the exact
@@ -12,11 +13,12 @@ import android.os.Looper
  */
 class AdbServiceDiscovery(
     context: Context,
+    private val onServices: (List<Advertised>) -> Unit = {},
     private val onChange: (connect: String?, pairing: String?) -> Unit,
 ) {
     private val nsd = context.getSystemService(Context.NSD_SERVICE) as NsdManager
     private val main = Handler(Looper.getMainLooper())
-    private val resolved = mutableMapOf<String, String>() // type + service name -> host:port
+    private val resolved = mutableMapOf<String, Advertised>() // type + service name -> endpoint
     private var connect: String? = null
     private var pairing: String? = null
     private val listeners = mutableListOf<NsdManager.DiscoveryListener>()
@@ -32,7 +34,13 @@ class AdbServiceDiscovery(
         listeners.clear()
     }
 
-    private fun publish() = main.post { onChange(connect, pairing) }
+    private fun publish() {
+        val list = synchronized(resolved) { resolved.values.toList() }
+        main.post {
+            onChange(connect, pairing)
+            onServices(list)
+        }
+    }
 
     @Suppress("DEPRECATION")
     private fun watch(type: String, set: (String?) -> Unit) {
@@ -48,7 +56,8 @@ class AdbServiceDiscovery(
                     override fun onServiceResolved(i: NsdServiceInfo) {
                         val host = i.host?.hostAddress ?: return
                         val endpoint = "$host:${i.port}"
-                        synchronized(resolved) { resolved[type + i.serviceName] = endpoint }
+                        val kind = if (type == PAIRING_TYPE) "pairing" else "connect"
+                        synchronized(resolved) { resolved[type + i.serviceName] = Advertised(kind, i.serviceName, host, i.port) }
                         set(endpoint)
                         publish()
                     }
@@ -58,7 +67,7 @@ class AdbServiceDiscovery(
             override fun onServiceLost(info: NsdServiceInfo) {
                 val remaining = synchronized(resolved) {
                     resolved.remove(type + info.serviceName)
-                    resolved.entries.lastOrNull { it.key.startsWith(type) }?.value
+                    resolved.entries.lastOrNull { it.key.startsWith(type) }?.value?.let { "${it.host}:${it.port}" }
                 }
                 set(remaining)
                 publish()

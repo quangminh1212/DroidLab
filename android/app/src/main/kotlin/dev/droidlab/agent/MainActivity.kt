@@ -21,6 +21,10 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
+import com.google.zxing.integration.android.IntentIntegrator
+import dev.droidlab.agent.relay.Invite
+import dev.droidlab.agent.relay.RelayService
+import dev.droidlab.agent.relay.RelayStatus
 
 /** One screen: readiness checklist, the command to run on the computer, and shortcuts. */
 class MainActivity : Activity() {
@@ -28,6 +32,7 @@ class MainActivity : Activity() {
     private lateinit var checklist: TextView
     private lateinit var next: TextView
     private lateinit var command: TextView
+    private lateinit var remote: TextView
     private var connectEndpoint: String? = null
     private var pairingEndpoint: String? = null
 
@@ -48,6 +53,8 @@ class MainActivity : Activity() {
 
     override fun onStart() {
         super.onStart()
+        RelayService.listener = { runOnUiThread { renderRemote(it) } }
+        renderRemote(RelayService.status)
         discovery.start()
         contentResolver.registerContentObserver(Settings.Global.CONTENT_URI, true, settingsObserver)
         render()
@@ -59,6 +66,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        RelayService.listener = null
         contentResolver.unregisterContentObserver(settingsObserver)
         discovery.stop()
         super.onStop()
@@ -143,6 +151,23 @@ class MainActivity : Activity() {
         col.addView(button("Open Wi-Fi settings") {
             open(Settings.ACTION_WIFI_SETTINGS, "Cannot open Wi-Fi settings")
         })
+        col.addView(label(18f, true).apply { text = "Remote access (different Wi-Fi)"; setPadding(0, pad * 2, 0, 0) })
+        col.addView(label(12f).apply {
+            text = "On the computer open DroidLab > Remote and show the QR, then scan it here. " +
+                "Your phone still needs to be paired once (below)."
+        })
+        remote = label(15f, true)
+        col.addView(remote)
+        col.addView(button("Scan invite QR") {
+            IntentIntegrator(this).setPrompt("Scan the QR shown on your computer")
+                .setBeepEnabled(false).setOrientationLocked(false).initiateScan()
+        })
+        col.addView(button("Paste invite link") {
+            val clip = (getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
+                .primaryClip?.getItemAt(0)?.text?.toString()
+            if (clip == null) Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show() else startRemote(clip)
+        })
+        col.addView(button("Stop remote access") { RelayService.stop(this) })
         col.addView(label(12f).apply {
             text = "First time only: in Wireless debugging choose \"Pair device with QR code\" and scan " +
                 "the code shown by droidlab-adb pair-qr, or \"Pair device with pairing code\" and use " +
@@ -150,6 +175,33 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, 0)
         })
         return ScrollView(this).apply { addView(col) }
+    }
+
+    private fun renderRemote(st: RelayStatus) {
+        remote.text = when {
+            st.error != null -> "Not connected: ${st.error}"
+            !st.relayUp -> "Remote access is off."
+            st.controllerUp -> "Connected. Your computer is attached."
+            else -> "Waiting for your computer to connect..."
+        }
+    }
+
+    @Deprecated("ZXing's scanner reports through the classic result callback")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        val scan = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)
+        if (scan?.contents == null) return super.onActivityResult(requestCode, resultCode, data)
+        startRemote(scan.contents)
+    }
+
+    private fun startRemote(text: String) {
+        if (Invite.parse(text) == null) {
+            Toast.makeText(this, "That is not a DroidLab invite (needs a wss:// relay).", Toast.LENGTH_LONG).show()
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33) {
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) // optional
+        }
+        RelayService.start(this, text)
     }
 
     private fun open(action: String, failure: String) {
