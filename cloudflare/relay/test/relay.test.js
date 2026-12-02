@@ -97,3 +97,18 @@ test("bad room ids and plain HTTP are rejected", async () => {
   assert.equal((await fetch(`${http}/v1/room/${rnd()}/agent`)).status, 426);
   assert.equal((await fetch(`${http}/health`)).status, 200);
 });
+
+test("landing page and APK download redirect", async () => {
+  const http = BASE.replace(/^ws/, "http");
+  const page = await fetch(`${http}/`);
+  assert.equal(page.status, 200);
+  assert.match(page.headers.get("content-type"), /text\/html/);
+  assert.match(page.headers.get("content-security-policy"), /default-src 'none'/);
+  const html = await page.text();
+  assert.match(html, /href="\/download"/);
+  assert.match(html, /wss:\/\/adb\.xlabrnd\.com/);
+
+  const dl = await fetch(`${http}/download`, { redirect: "manual" });
+  assert.equal(dl.status, 302);
+  assert.match(dl.headers.get("location"), /^https:\/\/github\.com\/quangminh1212\/DroidLab\//);
+});

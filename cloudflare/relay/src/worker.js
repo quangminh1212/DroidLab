@@ -11,6 +11,8 @@
 // The room id and secret are random 128-bit+ values minted by the controller and handed to the
 // phone in a QR code. The first side to say hello claims the room by storing SHA-256(secret).
 
+import { LANDING, PAGE_HEADERS, RELEASES_URL, latestApkUrl } from "./site.js";
+
 const ROOM_ID = /^[A-Za-z0-9_-]{16,64}$/;
 const MAX_MESSAGE = 70_000; // 64 KiB frame payload + header, with slack
 const HELLO_TIMEOUT_MS = 10_000;
@@ -19,8 +21,15 @@ const IDLE_WIPE_MS = 10 * 60_000;
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
-    if (url.pathname === "/" || url.pathname === "/health") {
+    if (url.pathname === "/health") {
       return new Response("droidlab-relay ok\n", { headers: { "content-type": "text/plain" } });
+    }
+    if (url.pathname === "/") {
+      return new Response(LANDING, { headers: PAGE_HEADERS });
+    }
+    if (url.pathname === "/download") {
+      const apk = await latestApkUrl().catch(() => null);
+      return Response.redirect(apk ?? RELEASES_URL, 302);
     }
     const m = /^\/v1\/room\/([^/]+)\/(controller|agent)$/.exec(url.pathname);
     if (!m || !ROOM_ID.test(m[1])) return new Response("not found", { status: 404 });
