@@ -5,12 +5,15 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
 import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.wifi.WifiManager
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import android.view.ViewGroup
 import android.widget.Button
@@ -38,9 +41,15 @@ class MainActivity : Activity() {
         }
     }
 
+    // Re-render when the user flips Developer options / Wireless debugging while this screen is up.
+    private val settingsObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) = render()
+    }
+
     override fun onStart() {
         super.onStart()
         discovery.start()
+        contentResolver.registerContentObserver(Settings.Global.CONTENT_URI, true, settingsObserver)
         render()
     }
 
@@ -50,6 +59,7 @@ class MainActivity : Activity() {
     }
 
     override fun onStop() {
+        contentResolver.unregisterContentObserver(settingsObserver)
         discovery.stop()
         super.onStop()
     }
