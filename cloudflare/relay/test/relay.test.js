@@ -109,6 +109,12 @@ test("landing page and APK download redirect", async () => {
   assert.match(html, /wss:\/\/adb\.xlabrnd\.com/);
 
   const dl = await fetch(`${http}/download`, { redirect: "manual" });
-  assert.equal(dl.status, 302);
-  assert.match(dl.headers.get("location"), /^https:\/\/github\.com\/quangminh1212\/DroidLab\//);
+  // Served as a same-origin attachment; falls back to the releases page if GitHub is unreachable.
+  if (dl.status === 200) {
+    assert.match(dl.headers.get("content-disposition"), /attachment/);
+    await dl.body.cancel();
+  } else {
+    assert.equal(dl.status, 302);
+    assert.match(dl.headers.get("location"), /^https:\/\/github\.com\/quangminh1212\/DroidLab\//);
+  }
 });

@@ -88,3 +88,27 @@ export async function latestApkUrl(fetchImpl = fetch) {
 }
 
 export const RELEASES_URL = `https://github.com/${REPO}/releases`;
+
+/**
+ * Streams the newest APK from GitHub through this hostname, so the browser downloads from one
+ * origin (no cross-site redirect, and no direct dependency on githubusercontent.com being
+ * reachable from the visitor's network). Returns null when no APK can be found.
+ */
+export async function apkResponse(fetchImpl = fetch) {
+  const url = await latestApkUrl(fetchImpl);
+  if (!url) return null;
+  const upstream = await fetchImpl(url, {
+    headers: { "user-agent": "droidlab-relay" },
+    cf: { cacheTtl: 300, cacheEverything: true },
+  });
+  if (!upstream.ok || !upstream.body) return null;
+  const headers = new Headers({
+    "content-type": "application/vnd.android.package-archive",
+    "content-disposition": 'attachment; filename="DroidLab-agent.apk"',
+    "cache-control": "public, max-age=300",
+    "x-content-type-options": "nosniff",
+  });
+  const length = upstream.headers.get("content-length");
+  if (length) headers.set("content-length", length);
+  return new Response(upstream.body, { headers });
+}
