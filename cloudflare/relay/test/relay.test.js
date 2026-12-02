@@ -1,0 +1,99 @@
+// Runs against `wrangler dev` (port from RELAY_URL, default http://127.0.0.1:8787).
+// Start it first:  npx wrangler dev --port 8787
+import test from "node:test";
+import assert from "node:assert/strict";
+import WebSocket from "ws";
+
+const BASE = (process.env.RELAY_URL ?? "http://127.0.0.1:8787").replace(/^http/, "ws");
+const rnd = () => Buffer.from(crypto.getRandomValues(new Uint8Array(16))).toString("base64url");
+
+function dial(room, role) {
+  const ws = new WebSocket(`${BASE}/v1/room/${room}/${role}`);
+  const inbox = [];
+  const waiters = [];
+  ws.on("message", (data, isBinary) => {
+    const item = isBinary ? data : data.toString();
+    const w = waiters.shift();
+    if (w) w(item); else inbox.push(item);
+  });
+  ws.next = () => new Promise((res, rej) => {
+    if (inbox.length) return res(inbox.shift());
+    const t = setTimeout(() => rej(new Error("timeout")), 5000);
+    waiters.push((v) => { clearTimeout(t); res(v); });
+  });
+  ws.closed = new Promise((res) => ws.on("close", (code) => res(code)));
+  ws.opened = new Promise((res, rej) => { ws.on("open", res); ws.on("error", rej); });
+  return ws;
+}
+
+async function pair(room, secret) {
+  const c = dial(room, "controller");
+  await c.opened;
+  c.send(JSON.stringify({ t: "hello", secret }));
+  assert.deepEqual(JSON.parse(await c.next()), { t: "ready", peer: false });
+  const a = dial(room, "agent");
+  await a.opened;
+  a.send(JSON.stringify({ t: "hello", secret }));
+  assert.deepEqual(JSON.parse(await a.next()), { t: "ready", peer: true });
+  assert.deepEqual(JSON.parse(await c.next()), { t: "peer", up: true });
+  return { c, a };
+}
+
+test("binary frames are copied verbatim in both directions", async () => {
+  const { c, a } = await pair(rnd(), rnd());
+  const frame = Buffer.from([4, 0, 0, 0, 7, 1, 2, 3]);
+  c.send(frame);
+  assert.deepEqual(await a.next(), frame);
+  a.send(frame);
+  assert.deepEqual(await c.next(), frame);
+  c.close(); a.close();
+});
+
+test("a wrong secret is refused", async () => {
+  const room = rnd();
+  const { c, a } = await pair(room, "right-secret");
+  const evil = dial(room, "agent");
+  await evil.opened;
+  evil.send(JSON.stringify({ t: "hello", secret: "wrong" }));
+  assert.equal(await evil.closed, 4003);
+  c.close(); a.close();
+});
+
+test("a missing hello is refused and data before hello goes nowhere", async () => {
+  const room = rnd();
+  const c = dial(room, "controller");
+  await c.opened;
+  c.send(Buffer.from([4, 0, 0, 0, 1]));
+  assert.equal(await c.closed, 4001);
+});
+
+test("a controller that joins late receives the cached service list", async () => {
+  const room = rnd(), secret = rnd();
+  const a = dial(room, "agent");
+  await a.opened;
+  a.send(JSON.stringify({ t: "hello", secret }));
+  await a.next();
+  const services = JSON.stringify({ t: "services", services: [{ name: "x", kind: "connect", port: 37000 }] });
+  a.send(services);
+  await new Promise((r) => setTimeout(r, 200));
+  const c = dial(room, "controller");
+  await c.opened;
+  c.send(JSON.stringify({ t: "hello", secret }));
+  assert.equal(JSON.parse(await c.next()).t, "ready");
+  assert.equal(await c.next(), services);
+  c.close(); a.close();
+});
+
+test("peer departure is announced", async () => {
+  const { c, a } = await pair(rnd(), rnd());
+  a.close();
+  assert.deepEqual(JSON.parse(await c.next()), { t: "peer", up: false });
+  c.close();
+});
+
+test("bad room ids and plain HTTP are rejected", async () => {
+  const http = BASE.replace(/^ws/, "http");
+  assert.equal((await fetch(`${http}/v1/room/short/agent`)).status, 404);
+  assert.equal((await fetch(`${http}/v1/room/${rnd()}/agent`)).status, 426);
+  assert.equal((await fetch(`${http}/health`)).status, 200);
+});

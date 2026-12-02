@@ -1,0 +1,17 @@
+{
+  "name": "droidlab-relay",
+  "version": "0.1.0",
+  "private": true,
+  "description": "DroidLab relay: a Cloudflare Worker + Durable Object that pairs a controller and a phone agent so their streams reach each other across networks.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "node --test test/relay.test.js"
+  },
+  "devDependencies": {
+    "wrangler": "^4.20.0",
+    "ws": "^8.18.0"
+  }
+}
