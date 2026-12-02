@@ -264,6 +264,14 @@ Policy source of truth: [RFC-0004](docs/rfc/RFC-0004-shell-safety.md).
 
 ---
 
+### Different Wi-Fi networks and updates
+
+`cloudflare/relay/` is a Cloudflare Worker you deploy to your own account; the computer and the
+phone both connect out to it, so adb works across networks (see its README). The Android app
+checks GitHub Releases from **Check for updates**, verifies the SHA-256 and hands the APK to the
+system installer. Updates only install over an app signed with the **same key**, so publish
+release builds signed with one stable keystore (debug keys differ per machine).
+
 ## Requirements
 
 | | Requirement |
