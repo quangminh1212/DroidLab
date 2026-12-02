@@ -7,6 +7,7 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.Build
 import android.os.IBinder
 import dev.droidlab.agent.AdbServiceDiscovery
 
@@ -31,7 +32,7 @@ class RelayService : Service() {
         shutdown()
         val a = RelayAgent(invite) { publish(it) }
         agent = a
-        discovery = AdbServiceDiscovery(this, onServices = a::setAdvertised) { _, _ -> }.also { it.start() }
+        discovery = AdbServiceDiscovery(this, onServices = { a.setAdvertised(withLegacy(it)) }) { _, _ -> }.also { it.start() }
         a.start()
         return START_NOT_STICKY // the invite secret is deliberately not persisted
     }
@@ -49,6 +50,15 @@ class RelayService : Service() {
         agent = null
     }
 
+    /**
+     * Before Android 11 there is no Wireless debugging (and so no mDNS service). The only way to
+     * get adb over TCP there is `adb tcpip 5555`, run once over a cable; adbd then listens on 5555.
+     * We advertise that one fixed local port so the relay can reach it; if adbd is not listening
+     * the connection simply fails.
+     */
+    private fun withLegacy(list: List<Advertised>): List<Advertised> =
+        if (Build.VERSION.SDK_INT < 30) list + Advertised("connect", "adb-tcpip", "127.0.0.1", 5555) else list
+
     private fun startForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         nm.createNotificationChannel(
@@ -60,7 +70,11 @@ class RelayService : Service() {
             .setSmallIcon(android.R.drawable.stat_sys_data_bluetooth)
             .setOngoing(true)
             .build()
-        startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+        when {
+            Build.VERSION.SDK_INT >= 34 ->
+                startForeground(1, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE)
+            else -> startForeground(1, n)
+        }
     }
 
     companion object {

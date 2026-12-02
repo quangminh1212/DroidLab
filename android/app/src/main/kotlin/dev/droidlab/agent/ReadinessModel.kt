@@ -22,7 +22,7 @@ object ReadinessModel {
         Step(
             "Android 11 or newer",
             s.sdkInt >= MIN_SDK,
-            "Wireless debugging does not exist before Android 11 (API 30).",
+            "Wireless debugging does not exist before Android 11. On this phone run `adb tcpip 5555` once over a cable, then use Remote access.",
         ),
         Step(
             "On a Wi-Fi network",
