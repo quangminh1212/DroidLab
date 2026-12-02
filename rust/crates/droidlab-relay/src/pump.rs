@@ -48,10 +48,16 @@ pub async fn pump(
                 };
                 // Wait until the receiver has room, so a slow peer slows the socket instead of
                 // growing a queue.
-                let Ok(permit) = credit.acquire_many(n as u32).await else { break };
+                let Ok(permit) = credit.acquire_many(n as u32).await else {
+                    break;
+                };
                 permit.forget();
                 let data = buf.get(..n).map(<[u8]>::to_vec).unwrap_or_default();
-                if out.send(Frame::Data { stream, data }.encode()).await.is_err() {
+                if out
+                    .send(Frame::Data { stream, data }.encode())
+                    .await
+                    .is_err()
+                {
                     break;
                 }
             }

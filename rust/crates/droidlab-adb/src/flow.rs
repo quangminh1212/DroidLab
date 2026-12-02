@@ -16,11 +16,17 @@ pub struct Timing {
 
 impl Timing {
     fn cancelled(&self) -> bool {
-        self.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed))
+        self.cancel
+            .as_ref()
+            .is_some_and(|c| c.load(Ordering::Relaxed))
     }
 
     pub fn secs(total: u64) -> Self {
-        Self { total: Duration::from_secs(total), interval: Duration::from_millis(1000), cancel: None }
+        Self {
+            total: Duration::from_secs(total),
+            interval: Duration::from_millis(1000),
+            cancel: None,
+        }
     }
 }
 
@@ -47,9 +53,15 @@ pub fn wait_for<R: AdbRunner>(
 
 /// QR flow: wait for the phone to advertise our pairing name, pair, then connect.
 /// Returns the endpoint that is now an ADB target.
-pub fn pair_with_qr<R: AdbRunner>(adb: &Adb<R>, qr: &QrPairing, timing: &Timing) -> Result<String, AdbError> {
+pub fn pair_with_qr<R: AdbRunner>(
+    adb: &Adb<R>,
+    qr: &QrPairing,
+    timing: &Timing,
+) -> Result<String, AdbError> {
     let svc = wait_for(adb, timing, |all| {
-        all.iter().find(|s| s.kind == ServiceKind::Pairing && s.name == qr.name).cloned()
+        all.iter()
+            .find(|s| s.kind == ServiceKind::Pairing && s.name == qr.name)
+            .cloned()
     })?
     .ok_or_else(|| AdbError::Timeout("the phone never scanned the QR code".into()))?;
     adb.pair(&svc.endpoint, &qr.password)?;
@@ -64,7 +76,11 @@ pub fn connect_any<R: AdbRunner>(adb: &Adb<R>, timing: &Timing) -> Result<String
         if timing.cancelled() {
             return Err(AdbError::Cancelled);
         }
-        for s in adb.mdns_services()?.into_iter().filter(|s| s.kind == ServiceKind::Connect) {
+        for s in adb
+            .mdns_services()?
+            .into_iter()
+            .filter(|s| s.kind == ServiceKind::Connect)
+        {
             match adb.connect(&s.endpoint) {
                 Ok(_) => return Ok(s.endpoint),
                 Err(e) => tried.push(format!("{}: {e}", s.endpoint)),
@@ -72,7 +88,8 @@ pub fn connect_any<R: AdbRunner>(adb: &Adb<R>, timing: &Timing) -> Result<String
         }
         if start.elapsed() >= timing.total {
             let detail = if tried.is_empty() {
-                "no phone is advertising wireless debugging; is it enabled and on this network?".into()
+                "no phone is advertising wireless debugging; is it enabled and on this network?"
+                    .into()
             } else {
                 tried.join("; ")
             };

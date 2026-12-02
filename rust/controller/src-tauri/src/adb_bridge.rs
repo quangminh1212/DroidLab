@@ -67,14 +67,22 @@ pub struct QrView {
 /// Reads the ADB server's view of the world. Never fails: a problem becomes `error`, because the
 /// panel should still render and say what is wrong.
 pub fn status<R: AdbRunner>(adb: &Adb<R>) -> AdbStatus {
-    let mut out = AdbStatus { adb_found: true, ..AdbStatus::default() };
+    let mut out = AdbStatus {
+        adb_found: true,
+        ..AdbStatus::default()
+    };
     match adb.devices() {
         Ok(devices) => {
             out.devices = devices
                 .into_iter()
                 .map(|d| {
                     let wireless = d.is_wireless();
-                    DeviceRow { serial: d.serial, state: d.state, details: d.details, wireless }
+                    DeviceRow {
+                        serial: d.serial,
+                        state: d.state,
+                        details: d.details,
+                        wireless,
+                    }
                 })
                 .collect();
         }
@@ -107,14 +115,31 @@ pub fn status<R: AdbRunner>(adb: &Adb<R>) -> AdbStatus {
 /// The status to show when no `adb` binary exists.
 #[must_use]
 pub fn status_without_adb(reason: &str) -> AdbStatus {
-    AdbStatus { adb_found: false, error: Some(reason.to_owned()), ..AdbStatus::default() }
+    AdbStatus {
+        adb_found: false,
+        error: Some(reason.to_owned()),
+        ..AdbStatus::default()
+    }
 }
 
 /// Converts a pairing into what the UI draws.
 #[must_use]
 pub fn qr_view(qr: &QrPairing) -> QrView {
     let (size, modules) = qr.matrix();
-    QrView { size, modules, name: qr.name.clone() }
+    QrView {
+        size,
+        modules,
+        name: qr.name.clone(),
+    }
+}
+
+/// A QR matrix for arbitrary text, for the relay invite.
+///
+/// # Errors
+///
+/// If the text does not fit a QR code.
+pub fn qr_matrix(text: &str) -> Result<(usize, Vec<bool>), String> {
+    droidlab_adb::qr::matrix_of(text)
 }
 
 /// The QR pairing that is waiting for a scan, and the flag that stops that wait.

@@ -769,6 +769,7 @@ dependencies = [
  "base64 0.22.1",
  "droidlab-adb",
  "droidlab-protocol",
+ "droidlab-relay",
  "hex",
  "humantime",
  "rand 0.8.8",

@@ -196,16 +196,35 @@ impl Remote {
     ///
     /// If a loopback socket cannot be bound.
     pub async fn forward(&self, port: u16) -> Result<u16, String> {
-        if let Some(local) = self.shared.forwards.lock().map_err(|_| "poisoned")?.get(&port) {
-            return Ok(*local);
-        }
-        let listener = TcpListener::bind(("127.0.0.1", 0)).await.map_err(|e| e.to_string())?;
-        let local = listener.local_addr().map_err(|e| e.to_string())?.port();
-        self.shared.forwards.lock().map_err(|_| "poisoned")?.insert(port, local);
-        let task = tokio::spawn(accept_loop(Arc::clone(&self.shared), listener, port));
-        self.shared.tasks.lock().map_err(|_| "poisoned")?.push(task);
-        Ok(local)
+        self.forward_handle(port).await
     }
+
+    /// Like [`Remote::forward`] but the future owns what it needs, so a caller can drop a lock on
+    /// the `Remote` before awaiting.
+    pub fn forward_handle(
+        &self,
+        port: u16,
+    ) -> impl std::future::Future<Output = Result<u16, String>> + Send + 'static {
+        forward_on(Arc::clone(&self.shared), port)
+    }
+}
+
+async fn forward_on(shared: Arc<Shared>, port: u16) -> Result<u16, String> {
+    if let Some(local) = shared.forwards.lock().map_err(|_| "poisoned")?.get(&port) {
+        return Ok(*local);
+    }
+    let listener = TcpListener::bind(("127.0.0.1", 0))
+        .await
+        .map_err(|e| e.to_string())?;
+    let local = listener.local_addr().map_err(|e| e.to_string())?.port();
+    shared
+        .forwards
+        .lock()
+        .map_err(|_| "poisoned")?
+        .insert(port, local);
+    let task = tokio::spawn(accept_loop(Arc::clone(&shared), listener, port));
+    shared.tasks.lock().map_err(|_| "poisoned")?.push(task);
+    Ok(local)
 }
 
 fn set_state(shared: &Shared, f: impl FnOnce(&mut RemoteState)) {
@@ -244,7 +263,9 @@ async fn run_connection(shared: &Arc<Shared>, invite: &Invite) -> Result<(), Str
     let (mut sink, mut source) = ws.split();
 
     let hello = serde_json::json!({ "t": "hello", "secret": invite.secret }).to_string();
-    sink.send(Message::text(hello)).await.map_err(|e| e.to_string())?;
+    sink.send(Message::text(hello))
+        .await
+        .map_err(|e| e.to_string())?;
 
     // Wait for `ready` (or a refusal) before treating the link as up.
     let first = tokio::time::timeout(HELLO_TIMEOUT, source.next())
@@ -272,7 +293,10 @@ async fn run_connection(shared: &Arc<Shared>, invite: &Invite) -> Result<(), Str
     let (out, mut out_rx) = mpsc::channel::<Vec<u8>>(64);
     let router: Router = Arc::new(Mutex::new(HashMap::new()));
     if let Ok(mut conn) = shared.conn.lock() {
-        *conn = Some(Arc::new(Conn { out: out.clone(), router: Arc::clone(&router) }));
+        *conn = Some(Arc::new(Conn {
+            out: out.clone(),
+            router: Arc::clone(&router),
+        }));
     }
 
     let writer = tokio::spawn(async move {
@@ -344,7 +368,9 @@ fn route(router: &Router, frame: Frame) {
 
 async fn accept_loop(shared: Arc<Shared>, listener: TcpListener, remote_port: u16) {
     loop {
-        let Ok((tcp, _)) = listener.accept().await else { return };
+        let Ok((tcp, _)) = listener.accept().await else {
+            return;
+        };
         let conn = shared.conn.lock().ok().and_then(|c| c.clone());
         let Some(conn) = conn else { continue }; // not connected: refuse by dropping the socket
         let stream = shared.next_stream.fetch_add(1, Ordering::Relaxed);
@@ -353,7 +379,11 @@ async fn accept_loop(shared: Arc<Shared>, listener: TcpListener, remote_port: u1
             map.insert(stream, tx);
         }
         tokio::spawn(async move {
-            let open = Frame::Open { stream, port: remote_port }.encode();
+            let open = Frame::Open {
+                stream,
+                port: remote_port,
+            }
+            .encode();
             if conn.out.send(open).await.is_err() {
                 return;
             }

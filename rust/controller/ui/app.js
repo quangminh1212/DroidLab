@@ -46,11 +46,11 @@ const $ = (id) => document.getElementById(id);
 
 /// Draws a QR matrix with a 4-module quiet zone. Canvas pixels only; nothing from the matrix is
 /// ever interpreted as markup.
-function drawQr(view) {
+function drawQr(view, canvasId = "qr") {
   const scale = 6;
   const quiet = 4;
   const side = (view.size + quiet * 2) * scale;
-  const canvas = $("qr");
+  const canvas = $(canvasId);
   canvas.width = side;
   canvas.height = side;
   const ctx = canvas.getContext("2d");
@@ -157,7 +157,101 @@ function wirePhone() {
   refreshPhone().catch((error) => phoneMsg(String(error), "bad"));
 }
 
+
+// ---- Remote (relay) ---------------------------------------------------------------------------
+
+let remotePoll = null;
+
+function remoteMsg(text, kind) {
+  setStatus($("remote-msg"), text, kind);
+}
+
+function describeRemote(s) {
+  if (!s) return "Not started.";
+  if (!s.relay_up) return `Connecting to the relay… ${s.error ?? ""}`.trim();
+  if (!s.phone_up) return "Relay reachable. Waiting for the phone to scan the QR code.";
+  const kinds = s.services.map((v) => v.kind);
+  if (kinds.includes("connect")) return "Phone online, wireless debugging is on. Ready to connect.";
+  if (kinds.includes("pairing")) return "Phone online and showing the pairing dialog. Enter its code.";
+  return "Phone online, but wireless debugging is off or the phone is not on Wi-Fi.";
+}
+
+async function refreshRemote() {
+  const s = await invoke("remote_state");
+  $("remote-state").textContent = describeRemote(s);
+  const hasConnect = Boolean(s?.services.some((v) => v.kind === "connect"));
+  const hasPairing = Boolean(s?.services.some((v) => v.kind === "pairing"));
+  $("remote-connect").disabled = !hasConnect;
+  $("remote-pair").disabled = !hasPairing;
+  return s;
+}
+
+function stopRemoteUi() {
+  clearInterval(remotePoll);
+  remotePoll = null;
+  $("remote-qr").hidden = true;
+  $("remote-stop").hidden = true;
+  $("remote-start").hidden = false;
+  $("remote-connect").disabled = true;
+  $("remote-pair").disabled = true;
+  $("remote-state").textContent = "Not started.";
+}
+
+function wireRemote() {
+  try {
+    $("relay-url").value = localStorage.getItem("droidlab.relayUrl") ?? "";
+  } catch {
+    // storage unavailable: the field simply starts empty
+  }
+
+  $("remote-start").addEventListener("click", async () => {
+    const url = $("relay-url").value.trim();
+    try {
+      localStorage.setItem("droidlab.relayUrl", url);
+    } catch {
+      // not fatal
+    }
+    try {
+      drawQr(await invoke("remote_start", { relayUrl: url }), "remote-qr");
+      $("remote-stop").hidden = false;
+      $("remote-start").hidden = true;
+      remoteMsg("");
+      clearInterval(remotePoll);
+      remotePoll = setInterval(() => refreshRemote().catch(() => {}), 2000);
+      await refreshRemote();
+    } catch (error) {
+      remoteMsg(String(error), "bad");
+    }
+  });
+
+  $("remote-stop").addEventListener("click", async () => {
+    await invoke("remote_stop");
+    stopRemoteUi();
+  });
+
+  const run = async (label, call) => {
+    remoteMsg(`${label}…`);
+    try {
+      const out = await call();
+      remoteMsg(out || `${label}: done`, "ok");
+    } catch (error) {
+      remoteMsg(String(error), "bad");
+    }
+    await refreshPhone();
+  };
+
+  $("remote-connect").addEventListener("click", () =>
+    run("Connecting through the relay", () => invoke("remote_connect")),
+  );
+  $("remote-pair").addEventListener("click", () =>
+    run("Pairing through the relay", () =>
+      invoke("remote_pair", { code: $("remote-code").value.trim() }),
+    ),
+  );
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   loadIdentity();
   wirePhone();
+  wireRemote();
 });

@@ -37,7 +37,11 @@ pub fn parse_services(out: &str) -> Vec<MdnsService> {
             if !endpoint.contains(':') {
                 return None;
             }
-            Some(MdnsService { name: name.to_string(), kind, endpoint: endpoint.to_string() })
+            Some(MdnsService {
+                name: name.to_string(),
+                kind,
+                endpoint: endpoint.to_string(),
+            })
         })
         .collect()
 }

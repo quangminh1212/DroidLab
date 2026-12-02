@@ -9,9 +9,13 @@ struct Fake;
 impl AdbRunner for Fake {
     fn run(&self, args: &[&str]) -> Result<String, AdbError> {
         Ok(match args {
-            ["devices", "-l"] => "List of devices attached\n10.0.0.7:38000\tdevice model:Pixel\nR58\tunauthorized\n".into(),
+            ["devices", "-l"] => {
+                "List of devices attached\n10.0.0.7:38000\tdevice model:Pixel\nR58\tunauthorized\n"
+                    .into()
+            }
             ["mdns", "services"] => "p1	_adb-tls-pairing._tcp	10.0.0.7:4000
-".into(),
+"
+            .into(),
             _ => String::new(),
         })
     }
@@ -59,6 +63,9 @@ fn new_pairing_cancels_the_old_one_and_cancel_survives_take() {
     let (_, second) = st.take().unwrap();
     assert!(!second.load(Ordering::Relaxed));
     st.cancel();
-    assert!(second.load(Ordering::Relaxed), "cancel must reach a wait already running");
+    assert!(
+        second.load(Ordering::Relaxed),
+        "cancel must reach a wait already running"
+    );
     assert!(st.take().is_err());
 }

@@ -39,7 +39,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Some("pair-qr") => {
             let qr = QrPairing::generate();
             println!("{}", qr.render());
-            println!("On the phone: Developer options > Wireless debugging > Pair device with QR code.");
+            println!(
+                "On the phone: Developer options > Wireless debugging > Pair device with QR code."
+            );
             let ep = flow::pair_with_qr(&adb, &qr, &Timing::secs(timeout))?;
             println!("Connected: {ep}");
         }

@@ -117,10 +117,13 @@ impl Frame {
     ///
     /// [`FrameError`] if the bytes are not a well-formed frame.
     pub fn decode(bytes: &[u8]) -> Result<Self, FrameError> {
-        let (head, payload) = bytes.split_at_checked(5).ok_or(FrameError::Truncated)?;
+        let head = bytes.get(..5).ok_or(FrameError::Truncated)?;
+        let payload = bytes.get(5..).ok_or(FrameError::Truncated)?;
         let kind = *head.first().ok_or(FrameError::Truncated)?;
         let stream = u32::from_be_bytes(
-            head.get(1..5).and_then(|b| b.try_into().ok()).ok_or(FrameError::Truncated)?,
+            head.get(1..5)
+                .and_then(|b| b.try_into().ok())
+                .ok_or(FrameError::Truncated)?,
         );
         Ok(match kind {
             OPEN => Self::Open {
@@ -128,14 +131,18 @@ impl Frame {
                 port: u16::from_be_bytes(payload.try_into().map_err(|_| FrameError::Truncated)?),
             },
             OPEN_OK => Self::OpenOk { stream },
-            OPEN_FAIL => {
-                Self::OpenFail { stream, reason: String::from_utf8_lossy(payload).into_owned() }
-            }
+            OPEN_FAIL => Self::OpenFail {
+                stream,
+                reason: String::from_utf8_lossy(payload).into_owned(),
+            },
             DATA => {
                 if payload.len() > MAX_PAYLOAD {
                     return Err(FrameError::TooLarge);
                 }
-                Self::Data { stream, data: payload.to_vec() }
+                Self::Data {
+                    stream,
+                    data: payload.to_vec(),
+                }
             }
             CLOSE => Self::Close { stream },
             WINDOW => Self::Window {

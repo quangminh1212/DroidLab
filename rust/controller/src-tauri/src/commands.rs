@@ -22,6 +22,8 @@ use crate::{PROTOCOL_VERSION, SUPPORTED_VERSIONS};
 use droidlab_adb::flow::{connect_any, pair_with_qr, Timing};
 use droidlab_adb::qr::QrPairing;
 use droidlab_adb::{Adb, ProcessRunner};
+use droidlab_relay::{Invite, Remote, RemoteState};
+use std::sync::Mutex;
 use tauri::State;
 
 /// One entry in the device list, as the UI sees it.
@@ -159,10 +161,12 @@ pub async fn adb_pair_code(endpoint: String, code: String) -> Result<String, Str
 /// Connects to `endpoint`, or to any paired phone advertising wireless debugging.
 #[tauri::command]
 pub async fn adb_connect(endpoint: Option<String>) -> Result<String, String> {
-    with_adb(move |adb| match endpoint.as_deref().filter(|e| !e.is_empty()) {
-        Some(e) => adb.connect(e).map_err(|err| err.to_string()),
-        None => connect_any(&adb, &Timing::secs(10)).map_err(|e| e.to_string()),
-    })
+    with_adb(
+        move |adb| match endpoint.as_deref().filter(|e| !e.is_empty()) {
+            Some(e) => adb.connect(e).map_err(|err| err.to_string()),
+            None => connect_any(&adb, &Timing::secs(10)).map_err(|e| e.to_string()),
+        },
+    )
     .await
 }
 
@@ -170,9 +174,129 @@ pub async fn adb_connect(endpoint: Option<String>) -> Result<String, String> {
 #[tauri::command]
 pub async fn adb_disconnect(endpoint: Option<String>) -> Result<String, String> {
     with_adb(move |adb| {
-        adb.disconnect(endpoint.as_deref().filter(|e| !e.is_empty())).map_err(|e| e.to_string())
+        adb.disconnect(endpoint.as_deref().filter(|e| !e.is_empty()))
+            .map_err(|e| e.to_string())
     })
     .await
+}
+
+/// The active relay session, if any. One at a time: a second `remote_start` replaces the first.
+#[derive(Default)]
+pub struct RemoteSlot(Mutex<Option<Remote>>);
+
+/// What `remote_start` returns: the QR for the phone to scan.
+#[derive(Debug, Serialize)]
+pub struct RemoteInvite {
+    /// Modules per side.
+    pub size: usize,
+    /// Row-major dark modules.
+    pub modules: Vec<bool>,
+}
+
+fn with_remote<T>(
+    slot: &RemoteSlot,
+    f: impl FnOnce(&Remote) -> Result<T, String>,
+) -> Result<T, String> {
+    let guard = slot
+        .0
+        .lock()
+        .map_err(|_| "remote state is poisoned".to_owned())?;
+    f(guard
+        .as_ref()
+        .ok_or_else(|| "remote access is not started".to_owned())?)
+}
+
+/// Opens a relay room on `relay_url` and returns the QR the phone app scans.
+#[tauri::command]
+pub async fn remote_start(
+    slot: State<'_, RemoteSlot>,
+    relay_url: String,
+) -> Result<RemoteInvite, String> {
+    let url = relay_url.trim();
+    if !(url.starts_with("wss://")
+        || url.starts_with("ws://127.0.0.1")
+        || url.starts_with("ws://localhost"))
+    {
+        return Err("the relay URL must start with wss://".to_owned());
+    }
+    let invite = Invite::generate(url)?;
+    let (size, modules) = adb_bridge::qr_matrix(&invite.payload())?;
+    let remote = Remote::start(&invite);
+    let mut guard = slot
+        .0
+        .lock()
+        .map_err(|_| "remote state is poisoned".to_owned())?;
+    *guard = Some(remote); // dropping the previous session stops it
+    Ok(RemoteInvite { size, modules })
+}
+
+/// The relay link state: is the relay up, is the phone there, which ports it advertises.
+#[tauri::command]
+pub fn remote_state(slot: State<'_, RemoteSlot>) -> Option<RemoteState> {
+    slot.0
+        .lock()
+        .ok()
+        .and_then(|g| g.as_ref().map(Remote::state))
+}
+
+/// Pairs with the code on the phone through the relay, then connects.
+#[tauri::command]
+pub async fn remote_pair(slot: State<'_, RemoteSlot>, code: String) -> Result<String, String> {
+    let (pair_port, connect_port) = with_remote(&slot, |r| {
+        let s = r.state();
+        let find = |kind: &str| s.services.iter().find(|x| x.kind == kind).map(|x| x.port);
+        Ok((find("pairing"), find("connect")))
+    })?;
+    let pair_port = pair_port.ok_or("the phone is not showing a pairing dialog (Wireless debugging → Pair device with pairing code)")?;
+    let local_pair = remote_forward(&slot, pair_port).await?;
+    let pair_endpoint = format!("127.0.0.1:{local_pair}");
+    with_adb(move |adb| {
+        adb.pair(&pair_endpoint, &code)
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    })
+    .await?;
+    // The connect port only exists once wireless debugging is on; fall back to waiting for it.
+    let _ = connect_port;
+    remote_connect(slot).await
+}
+
+async fn remote_forward(slot: &RemoteSlot, port: u16) -> Result<u16, String> {
+    let fut = {
+        let guard = slot
+            .0
+            .lock()
+            .map_err(|_| "remote state is poisoned".to_owned())?;
+        let remote = guard
+            .as_ref()
+            .ok_or_else(|| "remote access is not started".to_owned())?;
+        remote.forward_handle(port)
+    };
+    fut.await
+}
+
+/// Connects the workstation's `adb` to the phone through the relay.
+#[tauri::command]
+pub async fn remote_connect(slot: State<'_, RemoteSlot>) -> Result<String, String> {
+    let port = with_remote(&slot, |r| {
+        r.state()
+            .services
+            .iter()
+            .find(|x| x.kind == "connect")
+            .map(|x| x.port)
+            .ok_or_else(|| "the phone is not advertising wireless debugging yet".to_owned())
+    })?;
+    let local = remote_forward(&slot, port).await?;
+    let endpoint = format!("127.0.0.1:{local}");
+    with_adb(move |adb| adb.connect(&endpoint).map_err(|e| e.to_string())).await
+}
+
+/// Ends the relay session and closes the forwarded ports.
+#[tauri::command]
+pub fn remote_stop(slot: State<'_, RemoteSlot>) {
+    if let Ok(mut g) = slot.0.lock() {
+        g.take();
+    }
 }
 
 /// Starts the controller window.
@@ -184,6 +308,7 @@ pub async fn adb_disconnect(endpoint: Option<String>) -> Result<String, String> 
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(AdbState::default())
+        .manage(RemoteSlot::default())
         .invoke_handler(tauri::generate_handler![
             controller_info,
             adb_status,
@@ -192,7 +317,12 @@ pub fn run() -> tauri::Result<()> {
             adb_pair_qr_cancel,
             adb_pair_code,
             adb_connect,
-            adb_disconnect
+            adb_disconnect,
+            remote_start,
+            remote_state,
+            remote_pair,
+            remote_connect,
+            remote_stop
         ])
         .run(tauri::generate_context!())
 }

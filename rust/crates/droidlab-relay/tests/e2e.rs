@@ -23,6 +23,7 @@ struct RelayState {
     services: Option<String>,
 }
 
+#[allow(clippy::result_large_err)]
 async fn start_relay(secret: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
@@ -35,8 +36,7 @@ async fn start_relay(secret: &'static str) -> String {
                 let mut role = String::new();
                 let ws = tokio_tungstenite::accept_hdr_async(
                     tcp,
-                    |req: &tokio_tungstenite::tungstenite::handshake::server::Request,
-                     resp| {
+                    |req: &tokio_tungstenite::tungstenite::handshake::server::Request, resp| {
                         role = req.uri().path().rsplit('/').next().unwrap_or("").to_owned();
                         Ok(resp)
                     },
@@ -53,7 +53,9 @@ async fn start_relay(secret: &'static str) -> String {
                     }
                 });
                 // hello
-                let Some(Ok(Message::Text(hello))) = source.next().await else { return };
+                let Some(Ok(Message::Text(hello))) = source.next().await else {
+                    return;
+                };
                 let v: serde_json::Value = serde_json::from_str(hello.as_str()).unwrap();
                 if v["secret"] != secret {
                     let _ = tx.send(Message::Close(None));
@@ -61,7 +63,11 @@ async fn start_relay(secret: &'static str) -> String {
                 }
                 let peer_tx = {
                     let mut st = state.lock().unwrap();
-                    let peer = if role == "controller" { st.agent.clone() } else { st.controller.clone() };
+                    let peer = if role == "controller" {
+                        st.agent.clone()
+                    } else {
+                        st.controller.clone()
+                    };
                     if role == "controller" {
                         st.controller = Some(tx.clone());
                     } else {
@@ -89,7 +95,11 @@ async fn start_relay(secret: &'static str) -> String {
                     }
                     let to = {
                         let st = state.lock().unwrap();
-                        if role == "controller" { st.agent.clone() } else { st.controller.clone() }
+                        if role == "controller" {
+                            st.agent.clone()
+                        } else {
+                            st.controller.clone()
+                        }
                     };
                     if let Some(to) = to {
                         let _ = to.send(m);
@@ -107,17 +117,22 @@ async fn start_agent(url: &str, invite: &Invite, allowed: Vec<u16>) {
         .await
         .unwrap();
     let (mut sink, mut source) = ws.split();
-    sink.send(Message::text(format!(r#"{{"t":"hello","secret":"{}"}}"#, invite.secret)))
-        .await
-        .unwrap();
+    sink.send(Message::text(format!(
+        r#"{{"t":"hello","secret":"{}"}}"#,
+        invite.secret
+    )))
+    .await
+    .unwrap();
     let _ready = source.next().await;
     let services: Vec<_> = allowed
         .iter()
         .map(|p| serde_json::json!({"name": "fake", "kind": "connect", "port": p}))
         .collect();
-    sink.send(Message::text(serde_json::json!({"t": "services", "services": services}).to_string()))
-        .await
-        .unwrap();
+    sink.send(Message::text(
+        serde_json::json!({"t": "services", "services": services}).to_string(),
+    ))
+    .await
+    .unwrap();
 
     let (out, mut out_rx) = mpsc::channel::<Vec<u8>>(64);
     tokio::spawn(async move {
@@ -131,14 +146,20 @@ async fn start_agent(url: &str, invite: &Invite, allowed: Vec<u16>) {
     tokio::spawn(async move {
         while let Some(Ok(m)) = source.next().await {
             let Message::Binary(b) = m else { continue };
-            let Ok(frame) = Frame::decode(&b) else { continue };
+            let Ok(frame) = Frame::decode(&b) else {
+                continue;
+            };
             match frame {
                 Frame::Open { stream, port } => {
                     let out = out.clone();
                     let router = Arc::clone(&router);
                     let ok = allowed.contains(&port);
                     tokio::spawn(async move {
-                        let conn = if ok { TcpStream::connect(("127.0.0.1", port)).await.ok() } else { None };
+                        let conn = if ok {
+                            TcpStream::connect(("127.0.0.1", port)).await.ok()
+                        } else {
+                            None
+                        };
                         match conn {
                             Some(tcp) => {
                                 let (tx, rx) = mpsc::unbounded_channel();
@@ -147,7 +168,10 @@ async fn start_agent(url: &str, invite: &Invite, allowed: Vec<u16>) {
                                 pump(stream, tcp, rx, out).await;
                             }
                             None => {
-                                let f = Frame::OpenFail { stream, reason: "refused".into() };
+                                let f = Frame::OpenFail {
+                                    stream,
+                                    reason: "refused".into(),
+                                };
                                 let _ = out.send(f.encode()).await;
                             }
                         }
@@ -226,11 +250,17 @@ async fn bytes_survive_the_round_trip_beyond_the_flow_control_window() {
 
     assert_eq!(remote.state().services[0].port, echo);
     let local = remote.forward(echo).await.unwrap();
-    assert_eq!(remote.forward(echo).await.unwrap(), local, "same port, same listener");
+    assert_eq!(
+        remote.forward(echo).await.unwrap(),
+        local,
+        "same port, same listener"
+    );
 
     let mut sock = TcpStream::connect(("127.0.0.1", local)).await.unwrap();
     // 2 MiB: eight times the 256 KiB window, so it only passes if credit is granted back.
-    let data: Vec<u8> = (0..2 * 1024 * 1024u32).map(|i| (i.wrapping_mul(31) >> 3) as u8).collect();
+    let data: Vec<u8> = (0..2 * 1024 * 1024u32)
+        .map(|i| (i.wrapping_mul(31) >> 3) as u8)
+        .collect();
     let (mut r, mut w) = sock.split();
     let send = async {
         w.write_all(&data).await.unwrap();
@@ -241,9 +271,10 @@ async fn bytes_survive_the_round_trip_beyond_the_flow_control_window() {
         r.read_exact(&mut got).await.unwrap();
         got
     };
-    let (_, got) = tokio::time::timeout(Duration::from_secs(30), async { tokio::join!(send, recv) })
-        .await
-        .expect("transfer stalled");
+    let (_, got) =
+        tokio::time::timeout(Duration::from_secs(30), async { tokio::join!(send, recv) })
+            .await
+            .expect("transfer stalled");
     assert!(got == data, "echoed bytes differ");
 }
 
@@ -260,8 +291,13 @@ async fn a_port_the_agent_did_not_allow_is_refused() {
     let local = remote.forward(echo.wrapping_add(1)).await.unwrap();
     let mut sock = TcpStream::connect(("127.0.0.1", local)).await.unwrap();
     let mut buf = [0u8; 1];
-    let n = tokio::time::timeout(Duration::from_secs(10), sock.read(&mut buf)).await.unwrap();
-    assert!(matches!(n, Ok(0) | Err(_)), "socket must be closed, not left hanging");
+    let n = tokio::time::timeout(Duration::from_secs(10), sock.read(&mut buf))
+        .await
+        .unwrap();
+    assert!(
+        matches!(n, Ok(0) | Err(_)),
+        "socket must be closed, not left hanging"
+    );
 }
 
 #[tokio::test]

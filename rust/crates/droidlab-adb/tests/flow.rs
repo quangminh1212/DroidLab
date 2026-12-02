@@ -20,7 +20,11 @@ impl AdbRunner for Fake {
         Ok(match args {
             ["mdns", "services"] => {
                 let mut q = self.mdns.borrow_mut();
-                if q.len() > 1 { q.remove(0) } else { q[0].clone() }
+                if q.len() > 1 {
+                    q.remove(0)
+                } else {
+                    q[0].clone()
+                }
             }
             ["pair", ..] => self.pair_reply.clone(),
             ["connect", ..] => self.connect_reply.clone(),
@@ -30,7 +34,11 @@ impl AdbRunner for Fake {
 }
 
 fn fast() -> Timing {
-    Timing { total: Duration::from_millis(50), interval: Duration::from_millis(1), cancel: None }
+    Timing {
+        total: Duration::from_millis(50),
+        interval: Duration::from_millis(1),
+        cancel: None,
+    }
 }
 
 fn fake(mdns: Vec<String>, pair: &str, connect: &str) -> Adb<Fake> {
@@ -70,7 +78,10 @@ fn qr_payload_matches_android_format_and_is_fresh() {
     let a = QrPairing::generate();
     let b = QrPairing::generate();
     assert_ne!(a.password, b.password);
-    assert_eq!(a.payload(), format!("WIFI:T:ADB;S:{};P:{};;", a.name, a.password));
+    assert_eq!(
+        a.payload(),
+        format!("WIFI:T:ADB;S:{};P:{};;", a.name, a.password)
+    );
     assert_eq!(a.password.len(), 12);
     assert!(!a.render().is_empty());
 }
@@ -82,7 +93,11 @@ fn qr_flow_waits_for_our_name_pairs_then_connects() {
     let other = "someone-else\t_adb-tls-pairing._tcp\t10.0.0.8:40002\n".to_string();
     let connect = "adb-1\t_adb-tls-connect._tcp\t10.0.0.7:38000\n".to_string();
     let adb = fake(
-        vec![other.clone(), format!("{other}{ours}"), format!("{ours}{connect}")],
+        vec![
+            other.clone(),
+            format!("{other}{ours}"),
+            format!("{ours}{connect}"),
+        ],
         "Successfully paired to 10.0.0.7:40001 [guid=adb-1]",
         "connected to 10.0.0.7:38000",
     );
@@ -90,7 +105,10 @@ fn qr_flow_waits_for_our_name_pairs_then_connects() {
     assert_eq!(ep, "10.0.0.7:38000");
     let calls = adb.runner.calls.borrow().join("|");
     assert!(calls.contains(&format!("pair 10.0.0.7:40001 {}", qr.password)));
-    assert!(!calls.contains("10.0.0.8"), "must not pair with someone else's phone");
+    assert!(
+        !calls.contains("10.0.0.8"),
+        "must not pair with someone else's phone"
+    );
 }
 
 #[test]
@@ -105,8 +123,15 @@ fn qr_flow_times_out_when_never_scanned() {
 fn wrong_password_is_reported_not_swallowed() {
     let qr = QrPairing::generate();
     let ours = format!("{}\t_adb-tls-pairing._tcp\t10.0.0.7:40001\n", qr.name);
-    let adb = fake(vec![ours], "Failed: Wrong password or connection was dropped.", "");
-    assert!(pair_with_qr(&adb, &qr, &fast()).unwrap_err().to_string().contains("Wrong password"));
+    let adb = fake(
+        vec![ours],
+        "Failed: Wrong password or connection was dropped.",
+        "",
+    );
+    assert!(pair_with_qr(&adb, &qr, &fast())
+        .unwrap_err()
+        .to_string()
+        .contains("Wrong password"));
 }
 
 #[test]
@@ -118,7 +143,8 @@ fn connect_any_explains_when_nothing_is_advertising() {
 
 #[test]
 fn connect_any_skips_a_failing_endpoint() {
-    let mdns = "a\t_adb-tls-connect._tcp\t10.0.0.1:1\nb\t_adb-tls-connect._tcp\t10.0.0.2:2\n".to_string();
+    let mdns =
+        "a\t_adb-tls-connect._tcp\t10.0.0.1:1\nb\t_adb-tls-connect._tcp\t10.0.0.2:2\n".to_string();
     struct Sel(Fake);
     impl AdbRunner for Sel {
         fn run(&self, args: &[&str]) -> Result<String, AdbError> {
@@ -128,7 +154,12 @@ fn connect_any_skips_a_failing_endpoint() {
             self.0.run(args)
         }
     }
-    let inner = Fake { calls: RefCell::new(vec![]), mdns: RefCell::new(vec![mdns]), pair_reply: "".into(), connect_reply: "connected to 10.0.0.2:2".into() };
+    let inner = Fake {
+        calls: RefCell::new(vec![]),
+        mdns: RefCell::new(vec![mdns]),
+        pair_reply: "".into(),
+        connect_reply: "connected to 10.0.0.2:2".into(),
+    };
     let adb = Adb::new(Sel(inner));
     assert_eq!(connect_any(&adb, &fast()).unwrap(), "10.0.0.2:2");
 }
@@ -136,12 +167,32 @@ fn connect_any_skips_a_failing_endpoint() {
 #[test]
 fn rejects_endpoints_that_could_be_adb_flags() {
     let adb = fake(vec!["".into()], "", "");
-    for bad in ["-a:1", "--help:5555", "host", "host:", "host:abc", "a b:1", "x:123456"] {
-        assert!(matches!(adb.connect(bad), Err(AdbError::Invalid(_))), "{bad}");
+    for bad in [
+        "-a:1",
+        "--help:5555",
+        "host",
+        "host:",
+        "host:abc",
+        "a b:1",
+        "x:123456",
+    ] {
+        assert!(
+            matches!(adb.connect(bad), Err(AdbError::Invalid(_))),
+            "{bad}"
+        );
     }
-    assert!(matches!(adb.pair("10.0.0.1:1", "-x"), Err(AdbError::Invalid(_))));
-    assert!(matches!(adb.pair("10.0.0.1:1", "12 34"), Err(AdbError::Invalid(_))));
-    assert!(adb.runner.calls.borrow().is_empty(), "nothing may reach adb");
+    assert!(matches!(
+        adb.pair("10.0.0.1:1", "-x"),
+        Err(AdbError::Invalid(_))
+    ));
+    assert!(matches!(
+        adb.pair("10.0.0.1:1", "12 34"),
+        Err(AdbError::Invalid(_))
+    ));
+    assert!(
+        adb.runner.calls.borrow().is_empty(),
+        "nothing may reach adb"
+    );
 }
 
 #[test]
@@ -151,8 +202,15 @@ fn cancel_stops_a_qr_wait() {
     let qr = QrPairing::generate();
     let adb = fake(vec!["".into()], "", "");
     let flag = Arc::new(AtomicBool::new(true));
-    let t = Timing { total: Duration::from_secs(30), interval: Duration::from_millis(1), cancel: Some(flag) };
-    assert!(matches!(pair_with_qr(&adb, &qr, &t), Err(AdbError::Cancelled)));
+    let t = Timing {
+        total: Duration::from_secs(30),
+        interval: Duration::from_millis(1),
+        cancel: Some(flag),
+    };
+    assert!(matches!(
+        pair_with_qr(&adb, &qr, &t),
+        Err(AdbError::Cancelled)
+    ));
 }
 
 #[test]

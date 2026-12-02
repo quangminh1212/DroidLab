@@ -20,7 +20,10 @@ pub enum AdbError {
 impl fmt::Display for AdbError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::NotFound => write!(f, "adb was not found (set ADB, ANDROID_HOME, or add platform-tools to PATH)"),
+            Self::NotFound => write!(
+                f,
+                "adb was not found (set ADB, ANDROID_HOME, or add platform-tools to PATH)"
+            ),
             Self::Spawn(e) => write!(f, "could not run adb: {e}"),
             Self::Failed(m) => write!(f, "adb failed: {m}"),
             Self::Timeout(c) => write!(f, "timed out: {c}"),
@@ -43,7 +46,9 @@ pub struct ProcessRunner {
 
 impl ProcessRunner {
     pub fn locate() -> Result<Self, AdbError> {
-        locate_adb().map(|path| Self { path }).ok_or(AdbError::NotFound)
+        locate_adb()
+            .map(|path| Self { path })
+            .ok_or(AdbError::NotFound)
     }
 }
 
@@ -71,7 +76,11 @@ pub fn locate_adb() -> Option<PathBuf> {
         }
     }
     if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let p = PathBuf::from(local).join("Android").join("Sdk").join("platform-tools").join(exe);
+        let p = PathBuf::from(local)
+            .join("Android")
+            .join("Sdk")
+            .join("platform-tools")
+            .join(exe);
         if p.is_file() {
             return Some(p);
         }
@@ -82,7 +91,10 @@ pub fn locate_adb() -> Option<PathBuf> {
 impl AdbRunner for ProcessRunner {
     fn run(&self, args: &[&str]) -> Result<String, AdbError> {
         let mut cmd = Command::new(&self.path);
-        cmd.args(args).stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::piped());
+        cmd.args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped());
         #[cfg(windows)]
         {
             use std::os::windows::process::CommandExt;
@@ -179,7 +191,11 @@ pub fn parse_devices(out: &str) -> Vec<Device> {
             if serial.starts_with('*') {
                 return None; // "* daemon started successfully"
             }
-            Some(Device { serial, state, details: it.collect::<Vec<_>>().join(" ") })
+            Some(Device {
+                serial,
+                state,
+                details: it.collect::<Vec<_>>().join(" "),
+            })
         })
         .collect()
 }
@@ -191,15 +207,26 @@ pub fn validate_endpoint(endpoint: &str) -> Result<(), AdbError> {
     let (host, port) = endpoint.rsplit_once(':').ok_or_else(bad)?;
     let host_ok = !host.is_empty()
         && !host.starts_with('-')
-        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']' | '_'));
+        && host
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']' | '_'));
     let port_ok = !port.is_empty() && port.len() <= 5 && port.chars().all(|c| c.is_ascii_digit());
-    if host_ok && port_ok { Ok(()) } else { Err(bad()) }
+    if host_ok && port_ok {
+        Ok(())
+    } else {
+        Err(bad())
+    }
 }
 
 /// A pairing code or password: non-empty, no whitespace, not a flag.
 pub fn validate_secret(code: &str) -> Result<(), AdbError> {
-    if code.is_empty() || code.starts_with('-') || code.chars().any(|c| c.is_whitespace() || c.is_control()) {
-        return Err(AdbError::Invalid("pairing code must be non-empty text without spaces".into()));
+    if code.is_empty()
+        || code.starts_with('-')
+        || code.chars().any(|c| c.is_whitespace() || c.is_control())
+    {
+        return Err(AdbError::Invalid(
+            "pairing code must be non-empty text without spaces".into(),
+        ));
     }
     Ok(())
 }

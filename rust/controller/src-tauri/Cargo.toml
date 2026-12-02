@@ -26,6 +26,7 @@ tauri-build = { version = "2.7", features = [] }
 # The protocol core, linked rather than re-implemented. ADR-0009 rule R8.
 droidlab-protocol.workspace = true
 droidlab-adb.workspace = true
+droidlab-relay.workspace = true
 
 tauri = { version = "2.12", features = [] }
 serde = { version = "1", features = ["derive"] }
