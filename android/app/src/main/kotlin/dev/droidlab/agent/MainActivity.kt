@@ -25,6 +25,8 @@ import com.google.zxing.integration.android.IntentIntegrator
 import dev.droidlab.agent.relay.Invite
 import dev.droidlab.agent.relay.RelayService
 import dev.droidlab.agent.relay.RelayStatus
+import dev.droidlab.agent.update.ReleaseParser
+import dev.droidlab.agent.update.Updater
 
 /** One screen: readiness checklist, the command to run on the computer, and shortcuts. */
 class MainActivity : Activity() {
@@ -167,6 +169,7 @@ class MainActivity : Activity() {
                 .primaryClip?.getItemAt(0)?.text?.toString()
             if (clip == null) Toast.makeText(this, "Clipboard is empty", Toast.LENGTH_SHORT).show() else startRemote(clip)
         })
+        col.addView(button("Check for updates") { checkForUpdate() })
         col.addView(button("Stop remote access") { RelayService.stop(this) })
         col.addView(label(12f).apply {
             text = "First time only: in Wireless debugging choose \"Pair device with QR code\" and scan " +
@@ -175,6 +178,28 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, 0)
         })
         return ScrollView(this).apply { addView(col) }
+    }
+
+    private fun checkForUpdate() {
+        val updater = Updater(this)
+        Toast.makeText(this, "Checking for updates...", Toast.LENGTH_SHORT).show()
+        Thread {
+            val msg = runCatching {
+                val latest = updater.latest()
+                when {
+                    latest == null -> "Could not check for updates."
+                    !ReleaseParser.isNewer(updater.installedVersion(), latest.tag) ->
+                        "You have the latest version (${updater.installedVersion()})."
+                    !updater.canInstall() -> {
+                        runOnUiThread { updater.openInstallPermissionSettings() }
+                        "Allow installs from DroidLab, then tap Check for updates again."
+                    }
+                    else -> updater.downloadAndInstall(latest)
+                        .fold({ "Update ${latest.tag} downloaded, confirm to install." }, { "Update failed: ${it.message}" })
+                }
+            }.getOrElse { "Update check failed: ${it.message}" }
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }.start()
     }
 
     private fun renderRemote(st: RelayStatus) {
