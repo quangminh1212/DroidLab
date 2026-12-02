@@ -5,7 +5,7 @@ resolver = "2"
 # rule R8 depends on that link being structural: the controller is supposed to use the core, not
 # re-implement it, and a path dependency in the same workspace makes the wrong thing the harder
 # thing to do.
-members = ["crates/droidlab-protocol", "controller/src-tauri"]
+members = ["crates/droidlab-protocol", "crates/droidlab-adb", "controller/src-tauri"]
 
 [workspace.package]
 version = "0.1.0"

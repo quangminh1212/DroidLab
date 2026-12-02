@@ -1,0 +1,23 @@
+[package]
+name = "droidlab-adb"
+description = "Cable-free ADB for a workstation: QR / code pairing and auto-connect to Android wireless debugging."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+authors.workspace = true
+
+[lib]
+name = "droidlab_adb"
+path = "src/lib.rs"
+
+[[bin]]
+name = "droidlab-adb"
+path = "src/main.rs"
+
+[dependencies]
+# QR rendering for the terminal. No image support is needed, so default features are off.
+qrcode = { version = "0.14", default-features = false }
+# OS randomness for the one-time pairing password.
+getrandom = "0.2"
