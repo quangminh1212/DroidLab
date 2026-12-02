@@ -2,6 +2,9 @@ name = "droidlab-relay"
 main = "src/worker.js"
 compatibility_date = "2025-06-01"
 
+# Custom domain on a zone in your Cloudflare account (DNS record is created on deploy).
+routes = [{ pattern = "adb.xlabrnd.com", custom_domain = true }]
+
 [[durable_objects.bindings]]
 name = "ROOM"
 class_name = "Room"
@@ -9,6 +12,3 @@ class_name = "Room"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room"]
-
-# Optional custom domain on a zone in your account, e.g.:
-# routes = [{ pattern = "droidlab.example.com", custom_domain = true }]
