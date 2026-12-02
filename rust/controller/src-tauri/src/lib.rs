@@ -21,6 +21,7 @@
 #![deny(clippy::panic)]
 #![deny(clippy::indexing_slicing)]
 
+pub mod adb_bridge;
 pub mod commands;
 pub mod session;
 pub mod transport;

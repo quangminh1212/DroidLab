@@ -38,6 +38,14 @@ impl QrPairing {
         format!("WIFI:T:ADB;S:{};P:{};;", escape(&self.name), escape(&self.password))
     }
 
+    /// The QR code as a square module matrix (`true` = dark), row-major, with no quiet zone.
+    /// For UIs that draw the code themselves.
+    pub fn matrix(&self) -> (usize, Vec<bool>) {
+        let code = QrCode::new(self.payload().as_bytes()).expect("payload fits a QR code");
+        let dark = code.to_colors().into_iter().map(|c| c == qrcode::Color::Dark).collect();
+        (code.width(), dark)
+    }
+
     pub fn render(&self) -> String {
         let code = QrCode::new(self.payload().as_bytes()).expect("payload fits a QR code");
         code.render::<Dense1x2>().quiet_zone(true).build()

@@ -30,7 +30,7 @@ impl AdbRunner for Fake {
 }
 
 fn fast() -> Timing {
-    Timing { total: Duration::from_millis(50), interval: Duration::from_millis(1) }
+    Timing { total: Duration::from_millis(50), interval: Duration::from_millis(1), cancel: None }
 }
 
 fn fake(mdns: Vec<String>, pair: &str, connect: &str) -> Adb<Fake> {
@@ -131,4 +131,33 @@ fn connect_any_skips_a_failing_endpoint() {
     let inner = Fake { calls: RefCell::new(vec![]), mdns: RefCell::new(vec![mdns]), pair_reply: "".into(), connect_reply: "connected to 10.0.0.2:2".into() };
     let adb = Adb::new(Sel(inner));
     assert_eq!(connect_any(&adb, &fast()).unwrap(), "10.0.0.2:2");
+}
+
+#[test]
+fn rejects_endpoints_that_could_be_adb_flags() {
+    let adb = fake(vec!["".into()], "", "");
+    for bad in ["-a:1", "--help:5555", "host", "host:", "host:abc", "a b:1", "x:123456"] {
+        assert!(matches!(adb.connect(bad), Err(AdbError::Invalid(_))), "{bad}");
+    }
+    assert!(matches!(adb.pair("10.0.0.1:1", "-x"), Err(AdbError::Invalid(_))));
+    assert!(matches!(adb.pair("10.0.0.1:1", "12 34"), Err(AdbError::Invalid(_))));
+    assert!(adb.runner.calls.borrow().is_empty(), "nothing may reach adb");
+}
+
+#[test]
+fn cancel_stops_a_qr_wait() {
+    use std::sync::atomic::AtomicBool;
+    use std::sync::Arc;
+    let qr = QrPairing::generate();
+    let adb = fake(vec!["".into()], "", "");
+    let flag = Arc::new(AtomicBool::new(true));
+    let t = Timing { total: Duration::from_secs(30), interval: Duration::from_millis(1), cancel: Some(flag) };
+    assert!(matches!(pair_with_qr(&adb, &qr, &t), Err(AdbError::Cancelled)));
+}
+
+#[test]
+fn matrix_is_square() {
+    let (w, m) = QrPairing::generate().matrix();
+    assert_eq!(m.len(), w * w);
+    assert!(m.iter().any(|&d| d));
 }

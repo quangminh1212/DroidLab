@@ -127,3 +127,17 @@ main {
 .status.bad {
   color: var(--bad);
 }
+
+/* Phone panel */
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.row input { flex: 1 1 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
+.row button { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
+.row button:hover:not(:disabled) { border-color: var(--accent); }
+.row button:disabled { opacity: 0.5; cursor: default; }
+.list { list-style: none; padding: 0; margin: 8px 0; }
+.list li { padding: 2px 0; font-family: Consolas, monospace; font-size: 12px; }
+.list li.muted, .hint { color: var(--muted); }
+.hint { font-size: 12px; margin: 4px 0; }
+#phone h3 { font-size: 13px; margin: 14px 0 4px; }
+#qr { display: block; margin: 8px 0; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; }
+[hidden] { display: none !important; }

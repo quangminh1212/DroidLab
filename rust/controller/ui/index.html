@@ -23,6 +23,36 @@
         <p id="devices" class="empty">No devices yet — discovery is not implemented.</p>
       </section>
 
+      <section class="panel" id="phone">
+        <h2>Phone (ADB, no cable)</h2>
+        <p id="phone-state" class="empty">Checking adb…</p>
+        <ul id="phone-devices" class="list"></ul>
+
+        <h3>Pair by QR code</h3>
+        <p class="hint">On the phone: Developer options → Wireless debugging → Pair device with QR code, then scan.</p>
+        <div class="row">
+          <button id="qr-start" type="button">Show QR code</button>
+          <button id="qr-cancel" type="button" hidden>Cancel</button>
+        </div>
+        <canvas id="qr" width="0" height="0" hidden aria-label="Pairing QR code"></canvas>
+
+        <h3>Pair with a code</h3>
+        <div class="row">
+          <input id="pair-endpoint" placeholder="192.168.1.5:41111" autocomplete="off" spellcheck="false" />
+          <input id="pair-code" placeholder="6-digit code" inputmode="numeric" autocomplete="off" />
+          <button id="pair-go" type="button">Pair</button>
+        </div>
+
+        <h3>Connect</h3>
+        <div class="row">
+          <input id="connect-endpoint" placeholder="host:port (blank = auto-find)" autocomplete="off" spellcheck="false" />
+          <button id="connect-go" type="button">Connect</button>
+          <button id="disconnect-go" type="button">Disconnect</button>
+          <button id="phone-refresh" type="button">Refresh</button>
+        </div>
+        <p id="phone-msg" class="status" role="status"></p>
+      </section>
+
       <section class="panel">
         <h2>Session</h2>
         <p id="session" class="empty">Not connected.</p>

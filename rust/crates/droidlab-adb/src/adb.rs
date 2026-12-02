@@ -11,6 +11,10 @@ pub enum AdbError {
     /// `adb` ran but reported failure. Carries the combined output.
     Failed(String),
     Timeout(String),
+    /// The caller asked the operation to stop.
+    Cancelled,
+    /// An argument was rejected before `adb` was run.
+    Invalid(String),
 }
 
 impl fmt::Display for AdbError {
@@ -20,6 +24,8 @@ impl fmt::Display for AdbError {
             Self::Spawn(e) => write!(f, "could not run adb: {e}"),
             Self::Failed(m) => write!(f, "adb failed: {m}"),
             Self::Timeout(c) => write!(f, "timed out: {c}"),
+            Self::Cancelled => write!(f, "cancelled"),
+            Self::Invalid(m) => write!(f, "invalid argument: {m}"),
         }
     }
 }
@@ -105,6 +111,8 @@ impl<R: AdbRunner> Adb<R> {
 
     /// `adb pair <host:port> <code>`.
     pub fn pair(&self, endpoint: &str, code: &str) -> Result<String, AdbError> {
+        validate_endpoint(endpoint)?;
+        validate_secret(code)?;
         let out = self.runner.run(&["pair", endpoint, code])?;
         if out.contains("Successfully paired") {
             Ok(out.trim().to_string())
@@ -115,6 +123,7 @@ impl<R: AdbRunner> Adb<R> {
 
     /// `adb connect <host:port>`.
     pub fn connect(&self, endpoint: &str) -> Result<String, AdbError> {
+        validate_endpoint(endpoint)?;
         let out = self.runner.run(&["connect", endpoint])?;
         let lower = out.to_ascii_lowercase();
         if lower.contains("connected to") || lower.contains("already connected") {
@@ -125,6 +134,9 @@ impl<R: AdbRunner> Adb<R> {
     }
 
     pub fn disconnect(&self, endpoint: Option<&str>) -> Result<String, AdbError> {
+        if let Some(e) = endpoint {
+            validate_endpoint(e)?;
+        }
         let out = match endpoint {
             Some(e) => self.runner.run(&["disconnect", e])?,
             None => self.runner.run(&["disconnect"])?,
@@ -170,4 +182,24 @@ pub fn parse_devices(out: &str) -> Vec<Device> {
             Some(Device { serial, state, details: it.collect::<Vec<_>>().join(" ") })
         })
         .collect()
+}
+
+/// `host:port` with a numeric port. Rejects anything that could be read as an `adb` flag
+/// (a leading `-`) or smuggle extra arguments, because the value reaches a process argument list.
+pub fn validate_endpoint(endpoint: &str) -> Result<(), AdbError> {
+    let bad = || AdbError::Invalid(format!("not a host:port endpoint: {endpoint:?}"));
+    let (host, port) = endpoint.rsplit_once(':').ok_or_else(bad)?;
+    let host_ok = !host.is_empty()
+        && !host.starts_with('-')
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']' | '_'));
+    let port_ok = !port.is_empty() && port.len() <= 5 && port.chars().all(|c| c.is_ascii_digit());
+    if host_ok && port_ok { Ok(()) } else { Err(bad()) }
+}
+
+/// A pairing code or password: non-empty, no whitespace, not a flag.
+pub fn validate_secret(code: &str) -> Result<(), AdbError> {
+    if code.is_empty() || code.starts_with('-') || code.chars().any(|c| c.is_whitespace() || c.is_control()) {
+        return Err(AdbError::Invalid("pairing code must be non-empty text without spaces".into()));
+    }
+    Ok(())
 }

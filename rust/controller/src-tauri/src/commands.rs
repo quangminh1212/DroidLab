@@ -17,7 +17,12 @@
 use serde::Serialize;
 use tracing_subscriber::EnvFilter;
 
+use crate::adb_bridge::{self, AdbState, AdbStatus, QrView};
 use crate::{PROTOCOL_VERSION, SUPPORTED_VERSIONS};
+use droidlab_adb::flow::{connect_any, pair_with_qr, Timing};
+use droidlab_adb::qr::QrPairing;
+use droidlab_adb::{Adb, ProcessRunner};
+use tauri::State;
 
 /// One entry in the device list, as the UI sees it.
 ///
@@ -83,6 +88,93 @@ pub fn controller_info() -> ControllerInfo {
     }
 }
 
+/// Runs `work` on a blocking thread with a located `adb`. `adb` calls block for seconds, so they
+/// must not run on the async runtime that serves the UI.
+async fn with_adb<T, F>(work: F) -> Result<T, String>
+where
+    T: Send + 'static,
+    F: FnOnce(Adb<ProcessRunner>) -> Result<T, String> + Send + 'static,
+{
+    tauri::async_runtime::spawn_blocking(move || {
+        let runner = ProcessRunner::locate().map_err(|e| e.to_string())?;
+        work(Adb::new(runner))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// What the phone panel shows: devices known to ADB and phones visible on the network.
+#[tauri::command]
+pub async fn adb_status() -> AdbStatus {
+    let located = tauri::async_runtime::spawn_blocking(|| match ProcessRunner::locate() {
+        Ok(runner) => adb_bridge::status(&Adb::new(runner)),
+        Err(e) => adb_bridge::status_without_adb(&e.to_string()),
+    })
+    .await;
+    located.unwrap_or_else(|e| adb_bridge::status_without_adb(&e.to_string()))
+}
+
+/// Creates a QR pairing, remembers it, and returns the matrix to draw.
+#[tauri::command]
+pub fn adb_pair_qr_start(state: State<'_, AdbState>) -> Result<QrView, String> {
+    let qr = QrPairing::generate();
+    let view = adb_bridge::qr_view(&qr);
+    state.begin(qr)?;
+    Ok(view)
+}
+
+/// Waits (up to `timeout_secs`, default 120) for the phone to scan, then pairs and connects.
+/// Returns the connected `host:port`.
+#[tauri::command]
+pub async fn adb_pair_qr_wait(
+    state: State<'_, AdbState>,
+    timeout_secs: Option<u64>,
+) -> Result<String, String> {
+    let (qr, cancel) = state.take()?;
+    let secs = timeout_secs.unwrap_or(120).clamp(5, 600);
+    with_adb(move |adb| {
+        let mut timing = Timing::secs(secs);
+        timing.cancel = Some(cancel);
+        pair_with_qr(&adb, &qr, &timing).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Stops a QR wait that is in progress.
+#[tauri::command]
+pub fn adb_pair_qr_cancel(state: State<'_, AdbState>) {
+    state.cancel();
+}
+
+/// Pairs with the six-digit code shown on the phone, then connects.
+#[tauri::command]
+pub async fn adb_pair_code(endpoint: String, code: String) -> Result<String, String> {
+    with_adb(move |adb| {
+        adb.pair(&endpoint, &code).map_err(|e| e.to_string())?;
+        connect_any(&adb, &Timing::secs(15)).map_err(|e| e.to_string())
+    })
+    .await
+}
+
+/// Connects to `endpoint`, or to any paired phone advertising wireless debugging.
+#[tauri::command]
+pub async fn adb_connect(endpoint: Option<String>) -> Result<String, String> {
+    with_adb(move |adb| match endpoint.as_deref().filter(|e| !e.is_empty()) {
+        Some(e) => adb.connect(e).map_err(|err| err.to_string()),
+        None => connect_any(&adb, &Timing::secs(10)).map_err(|e| e.to_string()),
+    })
+    .await
+}
+
+/// Disconnects `endpoint`, or every wireless device.
+#[tauri::command]
+pub async fn adb_disconnect(endpoint: Option<String>) -> Result<String, String> {
+    with_adb(move |adb| {
+        adb.disconnect(endpoint.as_deref().filter(|e| !e.is_empty())).map_err(|e| e.to_string())
+    })
+    .await
+}
+
 /// Starts the controller window.
 ///
 /// # Errors
@@ -91,6 +183,16 @@ pub fn controller_info() -> ControllerInfo {
 /// runtime is missing, which is the one deployment prerequisite this application has.
 pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
-        .invoke_handler(tauri::generate_handler![controller_info])
+        .manage(AdbState::default())
+        .invoke_handler(tauri::generate_handler![
+            controller_info,
+            adb_status,
+            adb_pair_qr_start,
+            adb_pair_qr_wait,
+            adb_pair_qr_cancel,
+            adb_pair_code,
+            adb_connect,
+            adb_disconnect
+        ])
         .run(tauri::generate_context!())
 }

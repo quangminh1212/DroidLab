@@ -40,6 +40,124 @@ async function loadIdentity() {
   }
 }
 
+// ---- Phone (cable-free ADB) -------------------------------------------------------------------
+
+const $ = (id) => document.getElementById(id);
+
+/// Draws a QR matrix with a 4-module quiet zone. Canvas pixels only; nothing from the matrix is
+/// ever interpreted as markup.
+function drawQr(view) {
+  const scale = 6;
+  const quiet = 4;
+  const side = (view.size + quiet * 2) * scale;
+  const canvas = $("qr");
+  canvas.width = side;
+  canvas.height = side;
+  const ctx = canvas.getContext("2d");
+  ctx.fillStyle = "#ffffff";
+  ctx.fillRect(0, 0, side, side);
+  ctx.fillStyle = "#000000";
+  view.modules.forEach((dark, i) => {
+    if (dark) {
+      const x = (i % view.size + quiet) * scale;
+      const y = (Math.floor(i / view.size) + quiet) * scale;
+      ctx.fillRect(x, y, scale, scale);
+    }
+  });
+  canvas.hidden = false;
+}
+
+function hideQr() {
+  $("qr").hidden = true;
+  $("qr-cancel").hidden = true;
+  $("qr-start").disabled = false;
+}
+
+function phoneMsg(text, kind) {
+  setStatus($("phone-msg"), text, kind);
+}
+
+async function refreshPhone() {
+  const state = $("phone-state");
+  const list = $("phone-devices");
+  const s = await invoke("adb_status");
+  list.replaceChildren();
+  if (!s.adb_found) {
+    state.textContent = `adb not found: ${s.error ?? ""}`;
+    return;
+  }
+  state.textContent = s.error
+    ? `adb problem: ${s.error}`
+    : `${s.devices.length} device(s), ${s.services.length} phone service(s) on the network`;
+  for (const d of s.devices) {
+    const li = document.createElement("li");
+    li.textContent = `${d.serial} — ${d.state}${d.wireless ? " (wireless)" : ""} ${d.details}`.trim();
+    list.appendChild(li);
+  }
+  for (const v of s.services) {
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = `${v.kind}: ${v.name} @ ${v.endpoint}`;
+    list.appendChild(li);
+  }
+}
+
+/// Runs one phone action, reporting its outcome and refreshing the list afterwards.
+async function phoneAction(label, call) {
+  phoneMsg(`${label}…`);
+  try {
+    const out = await call();
+    phoneMsg(typeof out === "string" && out ? out : `${label}: done`, "ok");
+  } catch (error) {
+    phoneMsg(String(error), "bad");
+  }
+  await refreshPhone();
+}
+
+function wirePhone() {
+  $("phone-refresh").addEventListener("click", () => refreshPhone());
+
+  $("qr-start").addEventListener("click", async () => {
+    $("qr-start").disabled = true;
+    try {
+      drawQr(await invoke("adb_pair_qr_start"));
+      $("qr-cancel").hidden = false;
+    } catch (error) {
+      phoneMsg(String(error), "bad");
+      hideQr();
+      return;
+    }
+    await phoneAction("Waiting for the phone to scan", () => invoke("adb_pair_qr_wait", {}));
+    hideQr();
+  });
+
+  $("qr-cancel").addEventListener("click", () => invoke("adb_pair_qr_cancel"));
+
+  $("pair-go").addEventListener("click", () =>
+    phoneAction("Pairing", () =>
+      invoke("adb_pair_code", {
+        endpoint: $("pair-endpoint").value.trim(),
+        code: $("pair-code").value.trim(),
+      }),
+    ),
+  );
+
+  $("connect-go").addEventListener("click", () =>
+    phoneAction("Connecting", () =>
+      invoke("adb_connect", { endpoint: $("connect-endpoint").value.trim() || null }),
+    ),
+  );
+
+  $("disconnect-go").addEventListener("click", () =>
+    phoneAction("Disconnecting", () =>
+      invoke("adb_disconnect", { endpoint: $("connect-endpoint").value.trim() || null }),
+    ),
+  );
+
+  refreshPhone().catch((error) => phoneMsg(String(error), "bad"));
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   loadIdentity();
+  wirePhone();
 });

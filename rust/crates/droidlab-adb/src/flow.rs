@@ -3,16 +3,24 @@
 use crate::adb::{Adb, AdbError, AdbRunner};
 use crate::mdns::{MdnsService, ServiceKind};
 use crate::qr::QrPairing;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 pub struct Timing {
     pub total: Duration,
     pub interval: Duration,
+    /// Set from another thread to abort a wait.
+    pub cancel: Option<Arc<AtomicBool>>,
 }
 
 impl Timing {
+    fn cancelled(&self) -> bool {
+        self.cancel.as_ref().is_some_and(|c| c.load(Ordering::Relaxed))
+    }
+
     pub fn secs(total: u64) -> Self {
-        Self { total: Duration::from_secs(total), interval: Duration::from_millis(1000) }
+        Self { total: Duration::from_secs(total), interval: Duration::from_millis(1000), cancel: None }
     }
 }
 
@@ -24,6 +32,9 @@ pub fn wait_for<R: AdbRunner>(
 ) -> Result<Option<MdnsService>, AdbError> {
     let start = Instant::now();
     loop {
+        if timing.cancelled() {
+            return Err(AdbError::Cancelled);
+        }
         if let Some(s) = pick(&adb.mdns_services()?) {
             return Ok(Some(s));
         }
@@ -50,6 +61,9 @@ pub fn connect_any<R: AdbRunner>(adb: &Adb<R>, timing: &Timing) -> Result<String
     let mut tried: Vec<String> = Vec::new();
     let start = Instant::now();
     loop {
+        if timing.cancelled() {
+            return Err(AdbError::Cancelled);
+        }
         for s in adb.mdns_services()?.into_iter().filter(|s| s.kind == ServiceKind::Connect) {
             match adb.connect(&s.endpoint) {
                 Ok(_) => return Ok(s.endpoint),

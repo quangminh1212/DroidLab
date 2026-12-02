@@ -37,3 +37,4 @@ base64 = "0.22"
 
 # The protocol core, by path. Every controller dependency on DLWP/1 goes through this line.
 droidlab-protocol = { path = "crates/droidlab-protocol" }
+droidlab-adb = { path = "crates/droidlab-adb" }
