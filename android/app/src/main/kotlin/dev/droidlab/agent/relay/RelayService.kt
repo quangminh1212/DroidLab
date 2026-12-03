@@ -10,6 +10,8 @@ import android.content.pm.ServiceInfo
 import android.os.Build
 import android.os.IBinder
 import dev.droidlab.agent.AdbServiceDiscovery
+import dev.droidlab.agent.report.ReportPayload
+import dev.droidlab.agent.report.Reporter
 
 /**
  * Keeps the relay connection alive while the app is in the background. Android would otherwise
@@ -18,6 +20,9 @@ import dev.droidlab.agent.AdbServiceDiscovery
 class RelayService : Service() {
     private var agent: RelayAgent? = null
     private var discovery: AdbServiceDiscovery? = null
+    private var prober: Thread? = null
+    @Volatile private var mdns: List<Advertised> = emptyList()
+    @Volatile private var legacyUp = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -30,10 +35,13 @@ class RelayService : Service() {
             return START_NOT_STICKY
         }
         shutdown()
-        val a = RelayAgent(invite) { publish(it) }
+        val appContext = applicationContext
+        val a = RelayAgent(invite) { publish(it); reportError(appContext, it) }
         agent = a
-        discovery = AdbServiceDiscovery(this, onServices = { a.setAdvertised(withLegacy(it)) }) { _, _ -> }.also { it.start() }
+        discovery = AdbServiceDiscovery(this, onServices = { mdns = it; a.setAdvertised(merged()) }) { _, _ -> }.also { it.start() }
+        a.setAdvertised(merged())
         a.start()
+        startProber(a)
         return START_NOT_STICKY // the invite secret is deliberately not persisted
     }
 
@@ -44,20 +52,38 @@ class RelayService : Service() {
     }
 
     private fun shutdown() {
+        prober?.interrupt()
+        prober = null
         discovery?.stop()
         agent?.stop()
         discovery = null
         agent = null
     }
 
+    private fun merged(): List<Advertised> = LegacyAdb.merge(mdns, Build.VERSION.SDK_INT, legacyUp)
+
     /**
-     * Before Android 11 there is no Wireless debugging (and so no mDNS service). The only way to
-     * get adb over TCP there is `adb tcpip 5555`, run once over a cable; adbd then listens on 5555.
-     * We advertise that one fixed local port so the relay can reach it; if adbd is not listening
-     * the connection simply fails.
+     * On Android 10 and older, re-checks every few seconds whether adbd listens on 5555 (the user
+     * runs `adb tcpip 5555` once over a cable) and re-advertises when that changes. Nothing is
+     * probed on Android 11+, where Wireless debugging is announced over mDNS.
      */
-    private fun withLegacy(list: List<Advertised>): List<Advertised> =
-        if (Build.VERSION.SDK_INT < 30) list + Advertised("connect", "adb-tcpip", "127.0.0.1", 5555) else list
+    private fun startProber(a: RelayAgent) {
+        if (Build.VERSION.SDK_INT >= LegacyAdb.FIRST_MDNS_SDK) return
+        prober = Thread {
+            try {
+                while (!Thread.currentThread().isInterrupted) {
+                    val up = LegacyAdb.probe()
+                    if (up != legacyUp) {
+                        legacyUp = up
+                        a.setAdvertised(merged())
+                    }
+                    Thread.sleep(3_000)
+                }
+            } catch (_: InterruptedException) {
+                // service stopping
+            }
+        }.also { it.isDaemon = true; it.start() }
+    }
 
     private fun startForeground() {
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -87,9 +113,22 @@ class RelayService : Service() {
 
         @Volatile var listener: ((RelayStatus) -> Unit)? = null
 
+        private val dedupe = ReportPayload.Dedupe()
+
         private fun publish(s: RelayStatus) {
             status = s
             listener?.invoke(s)
+        }
+
+        /** Tells the owner's server about a relay failure, at most once per distinct message per 5 minutes. */
+        fun reportError(context: Context, s: RelayStatus) {
+            val error = s.error ?: return
+            if (!dedupe.shouldSend(error, System.currentTimeMillis())) return
+            val reporter = Reporter(context)
+            Thread {
+                val sent = reporter.send("error", "Remote access failed: $error", "relayUp=${s.relayUp} controllerUp=${s.controllerUp}")
+                if (sent.isFailure) reporter.enqueue("error", "Remote access failed: $error", "relayUp=${s.relayUp} (queued: offline)")
+            }.apply { isDaemon = true }.start()
         }
 
         fun start(context: Context, invite: String) {

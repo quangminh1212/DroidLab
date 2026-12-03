@@ -11,6 +11,7 @@
 // The room id and secret are random 128-bit+ values minted by the controller and handed to the
 // phone in a QR code. The first side to say hello claims the room by storing SHA-256(secret).
 
+import { routeReport } from "./reports.js";
 import { LANDING, PAGE_HEADERS, RELEASES_URL, apkResponse } from "./site.js";
 
 const ROOM_ID = /^[A-Za-z0-9_-]{16,64}$/;
@@ -30,6 +31,9 @@ export default {
     if (url.pathname === "/download") {
       const apk = await apkResponse().catch(() => null);
       return apk ?? Response.redirect(RELEASES_URL, 302);
+    }
+    if (url.pathname === "/v1/report" || url.pathname.startsWith("/v1/reports")) {
+      return routeReport(request, env);
     }
     const m = /^\/v1\/room\/([^/]+)\/(controller|agent)$/.exec(url.pathname);
     if (!m || !ROOM_ID.test(m[1])) return new Response("not found", { status: 404 });
@@ -150,3 +154,5 @@ export class Room {
     if (live === 0) await this.state.storage.deleteAll();
   }
 }
+
+export { Reports } from "./reports.js";

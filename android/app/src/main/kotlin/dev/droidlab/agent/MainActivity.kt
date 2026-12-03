@@ -23,6 +23,7 @@ import android.widget.TextView
 import android.widget.Toast
 import com.google.zxing.integration.android.IntentIntegrator
 import dev.droidlab.agent.relay.Invite
+import dev.droidlab.agent.report.Reporter
 import dev.droidlab.agent.relay.RelayService
 import dev.droidlab.agent.relay.RelayStatus
 import dev.droidlab.agent.update.ReleaseParser
@@ -175,6 +176,11 @@ class MainActivity : Activity() {
         })
         col.addView(button("Check for updates") { checkForUpdate() })
         col.addView(button("Stop remote access") { RelayService.stop(this) })
+        col.addView(button("Report a problem") { reportProblem() })
+        col.addView(label(11f).apply {
+            text = "Crashes and remote-access errors are sent automatically to your own server " +
+                "(adb.xlabrnd.com) with this app's recent log. The invite secret is removed first."
+        })
         col.addView(label(12f).apply {
             text = "First time only: in Wireless debugging choose \"Pair device with QR code\" and scan " +
                 "the code shown by droidlab-adb pair-qr, or \"Pair device with pairing code\" and use " +
@@ -182,6 +188,25 @@ class MainActivity : Activity() {
             setPadding(0, pad, 0, 0)
         })
         return ScrollView(this).apply { addView(col) }
+    }
+
+    private fun reportProblem() {
+        val status = buildString {
+            append(checklist.text).append('\n').append(next.text).append('\n').append(remote.text)
+        }
+        Toast.makeText(this, "Sending report...", Toast.LENGTH_SHORT).show()
+        val reporter = Reporter(this)
+        Thread {
+            val sent = reporter.send("manual", "Reported by the user from the app", status)
+            val msg = sent.fold(
+                { "Report sent (id $it)" },
+                {
+                    reporter.enqueue("manual", "Reported by the user from the app", status)
+                    "Could not send now (${it.message}). Saved, will retry next launch."
+                },
+            )
+            runOnUiThread { Toast.makeText(this, msg, Toast.LENGTH_LONG).show() }
+        }.start()
     }
 
     private fun checkForUpdate() {
