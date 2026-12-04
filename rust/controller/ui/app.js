@@ -266,8 +266,130 @@ function wireRemote() {
   $("remote-start").click();
 }
 
+// ---- Send files to phones ----------------------------------------------------------------
+
+let sendPaths = [];
+let sendPoll = null;
+
+function sendFolderDefault() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, "0");
+  return `post-${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}`;
+}
+
+function renderSendFiles() {
+  const list = $("send-files");
+  list.replaceChildren();
+  for (const p of sendPaths) {
+    const li = document.createElement("li");
+    li.textContent = p;
+    list.appendChild(li);
+  }
+}
+
+function addSendPaths(paths) {
+  for (const p of paths) if (p && !sendPaths.includes(p)) sendPaths.push(p);
+  renderSendFiles();
+}
+
+async function refreshTargets() {
+  const box = $("send-targets");
+  const s = await invoke("adb_status");
+  const checked = new Set([...box.querySelectorAll("input:checked")].map((i) => i.value));
+  const first = box.children.length === 0;
+  box.replaceChildren();
+  const ready = s.devices.filter((d) => d.state === "device");
+  if (ready.length === 0) {
+    const li = document.createElement("li");
+    li.className = "muted";
+    li.textContent = "No phone connected yet. Connect one first.";
+    box.appendChild(li);
+    return;
+  }
+  for (const d of ready) {
+    const li = document.createElement("li");
+    const label = document.createElement("label");
+    const cb = document.createElement("input");
+    cb.type = "checkbox";
+    cb.value = d.serial;
+    cb.checked = first || checked.has(d.serial);
+    label.append(cb, ` ${d.serial} ${d.details}`.trimEnd());
+    li.appendChild(label);
+    box.appendChild(li);
+  }
+}
+
+function describeSend(p) {
+  if (p.running) return `Sending… ${p.done}/${p.total} files`;
+  if (!p.results) return "";
+  const bad = p.results.filter((r) => r.failed > 0);
+  const ok = p.results.reduce((n, r) => n + r.ok, 0);
+  return bad.length === 0
+    ? `Done: ${ok} files sent to ${p.results.length} phone(s).`
+    : `${ok} sent, problems on ${bad.map((r) => r.serial).join(", ")}: ${bad[0].error ?? "failed"}`;
+}
+
+async function pollSend() {
+  const p = await invoke("send_progress");
+  const bad = p.results?.some((r) => r.failed > 0);
+  setStatus($("send-msg"), describeSend(p), p.running ? "" : bad ? "bad" : "ok");
+  $("send-go").disabled = p.running;
+  if (!p.running && sendPoll) {
+    clearInterval(sendPoll);
+    sendPoll = null;
+  }
+}
+
+function wireSend() {
+  $("send-folder").value = sendFolderDefault();
+  refreshTargets();
+  $("phone-refresh").addEventListener("click", () => setTimeout(refreshTargets, 800));
+
+  // Tauri hands over real file paths on drop; a plain web page could not.
+  const ev = window.__TAURI__.event;
+  if (ev) {
+    ev.listen("tauri://drag-enter", () => $("drop").classList.add("over"));
+    ev.listen("tauri://drag-leave", () => $("drop").classList.remove("over"));
+    ev.listen("tauri://drag-drop", (e) => {
+      $("drop").classList.remove("over");
+      addSendPaths(e.payload?.paths ?? []);
+    });
+  }
+
+  $("send-clear").addEventListener("click", () => {
+    sendPaths = [];
+    $("send-paths").value = "";
+    $("send-caption").value = "";
+    $("send-folder").value = sendFolderDefault();
+    renderSendFiles();
+    setStatus($("send-msg"), "");
+  });
+
+  $("send-go").addEventListener("click", async () => {
+    const typed = $("send-paths").value.split(/\r?\n/).map((x) => x.trim()).filter(Boolean);
+    const serials = [...$("send-targets").querySelectorAll("input:checked")].map((i) => i.value);
+    try {
+      await invoke("send_start", {
+        request: {
+          paths: [...sendPaths, ...typed],
+          caption: $("send-caption").value,
+          folder: $("send-folder").value || sendFolderDefault(),
+          serials,
+        },
+      });
+      $("send-go").disabled = true;
+      setStatus($("send-msg"), "Sending…");
+      if (!sendPoll) sendPoll = setInterval(pollSend, 600);
+    } catch (error) {
+      setStatus($("send-msg"), String(error), "bad");
+    }
+  });
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   loadIdentity();
   wirePhone();
   wireRemote();
+  wireSend();
+  setInterval(refreshTargets, 8000);
 });

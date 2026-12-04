@@ -37,6 +37,28 @@
         <p id="remote-msg" class="status" role="status"></p>
       </section>
 
+      <section class="panel glass" id="send">
+        <h2>Send to phones</h2>
+        <p class="hint">Drop images, videos or a folder here. They appear in each phone's Gallery under <b>DroidLab</b>, ready to post.</p>
+        <div id="drop" class="drop" tabindex="0">Drop files or folders here</div>
+        <ul id="send-files" class="list"></ul>
+        <details class="advanced">
+          <summary>Or type paths</summary>
+          <textarea id="send-paths" rows="2" placeholder="One full path per line" spellcheck="false"></textarea>
+        </details>
+        <textarea id="send-caption" rows="3" placeholder="Caption (saved next to the files as caption.txt)"></textarea>
+        <div class="row">
+          <input id="send-folder" placeholder="Folder name on the phone" autocomplete="off" spellcheck="false" />
+        </div>
+        <p class="hint">Send to:</p>
+        <ul id="send-targets" class="targets"></ul>
+        <div class="row">
+          <button id="send-go" type="button">Send</button>
+          <button id="send-clear" type="button">Clear</button>
+        </div>
+        <p id="send-msg" class="status" role="status"></p>
+      </section>
+
       <section class="panel glass">
         <h2>Devices</h2>
         <!--

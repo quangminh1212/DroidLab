@@ -163,3 +163,20 @@ main {
 .advanced summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 6px; user-select: none; }
 
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+
+/* Send to phones */
+.drop {
+  border: 1.5px dashed var(--line); border-radius: var(--radius-sm); padding: 22px 12px; text-align: center;
+  color: var(--muted); background: rgba(255, 255, 255, 0.25); transition: border-color .15s, background .15s;
+}
+.drop.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, transparent); color: var(--text); }
+#send textarea {
+  width: 100%; margin: 8px 0 0; padding: 9px 12px; resize: vertical; color: var(--text); font: inherit;
+  border: 1px solid var(--line); border-radius: var(--radius-sm); background: rgba(255, 255, 255, 0.45); outline: none;
+}
+@media (prefers-color-scheme: dark) { #send textarea, .drop { background: rgba(0, 0, 0, 0.25); } }
+#send textarea:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+.targets { list-style: none; padding: 0; margin: 0 0 4px; }
+.targets li { padding: 3px 0; font-size: 13px; }
+.targets li.muted { color: var(--muted); }
+#send-go { color: #fff; border-color: transparent; background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 90%, #fff), var(--accent)); }

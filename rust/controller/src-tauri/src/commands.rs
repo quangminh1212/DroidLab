@@ -23,6 +23,7 @@ use droidlab_adb::flow::{connect_any, pair_with_qr, Timing};
 use droidlab_adb::qr::QrPairing;
 use droidlab_adb::{Adb, ProcessRunner};
 use droidlab_relay::{Invite, Remote, RemoteState};
+use crate::transfer::{self, ProgressView, SendRequest, SendSlot};
 use std::sync::Mutex;
 use tauri::State;
 
@@ -299,6 +300,37 @@ pub fn remote_stop(slot: State<'_, RemoteSlot>) {
     }
 }
 
+/// Starts sending files to phones; returns at once, progress comes from [`send_progress`].
+///
+/// # Errors
+///
+/// If no phone is picked, a serial is malformed, a send is running, or the files cannot be planned.
+#[tauri::command]
+pub fn send_start(slot: State<'_, SendSlot>, request: SendRequest) -> Result<(), String> {
+    if request.serials.is_empty() {
+        return Err("pick at least one phone".to_owned());
+    }
+    for s in &request.serials {
+        droidlab_adb::adb::validate_serial(s).map_err(|e| e.to_string())?;
+    }
+    if slot.0.lock().map_err(|e| e.to_string())?.running {
+        return Err("a send is already running".to_owned());
+    }
+    let items = transfer::plan(&request.paths)?;
+    let runner = ProcessRunner::locate().map_err(|e| e.to_string())?;
+    let slot = slot.inner().clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        transfer::send(&Adb::new(runner), &request, &items, &slot);
+    });
+    Ok(())
+}
+
+/// The state of the current or last send.
+#[tauri::command]
+pub fn send_progress(slot: State<'_, SendSlot>) -> ProgressView {
+    slot.0.lock().map(|g| g.clone()).unwrap_or_default()
+}
+
 /// Starts the controller window.
 ///
 /// # Errors
@@ -309,6 +341,7 @@ pub fn run() -> tauri::Result<()> {
     tauri::Builder::default()
         .manage(AdbState::default())
         .manage(RemoteSlot::default())
+        .manage(SendSlot::default())
         .invoke_handler(tauri::generate_handler![
             controller_info,
             adb_status,
@@ -322,7 +355,9 @@ pub fn run() -> tauri::Result<()> {
             remote_state,
             remote_pair,
             remote_connect,
-            remote_stop
+            remote_stop,
+            send_start,
+            send_progress
         ])
         .run(tauri::generate_context!())
 }

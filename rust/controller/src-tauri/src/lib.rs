@@ -24,6 +24,7 @@
 pub mod adb_bridge;
 pub mod commands;
 pub mod session;
+pub mod transfer;
 pub mod transport;
 
 pub use session::{Established, HandshakeError};

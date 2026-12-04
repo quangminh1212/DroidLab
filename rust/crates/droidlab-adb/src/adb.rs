@@ -161,6 +161,26 @@ impl<R: AdbRunner> Adb<R> {
         Ok(crate::mdns::parse_services(&out))
     }
 
+    /// `adb -s <serial> push <local> <remote>`.
+    pub fn push(&self, serial: &str, local: &str, remote: &str) -> Result<(), AdbError> {
+        validate_serial(serial)?;
+        if local.is_empty() || local.starts_with('-') || remote.starts_with('-') {
+            return Err(AdbError::Invalid(format!("bad push path: {local:?} -> {remote:?}")));
+        }
+        let out = self.runner.run(&["-s", serial, "push", local, remote])?;
+        if out.contains("pushed") {
+            Ok(())
+        } else {
+            Err(AdbError::Failed(out.trim().to_string()))
+        }
+    }
+
+    /// `adb -s <serial> shell <command>`. The caller must quote anything it interpolates.
+    pub fn shell(&self, serial: &str, command: &str) -> Result<String, AdbError> {
+        validate_serial(serial)?;
+        self.runner.run(&["-s", serial, "shell", command])
+    }
+
     pub fn devices(&self) -> Result<Vec<Device>, AdbError> {
         let out = self.runner.run(&["devices", "-l"])?;
         Ok(parse_devices(&out))
@@ -229,4 +249,18 @@ pub fn validate_secret(code: &str) -> Result<(), AdbError> {
         ));
     }
     Ok(())
+}
+
+/// A device serial as `adb devices` prints it: no flags, no whitespace.
+pub fn validate_serial(serial: &str) -> Result<(), AdbError> {
+    let ok = !serial.is_empty()
+        && !serial.starts_with('-')
+        && serial
+            .chars()
+            .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']' | '_'));
+    if ok {
+        Ok(())
+    } else {
+        Err(AdbError::Invalid(format!("not a device serial: {serial:?}")))
+    }
 }
