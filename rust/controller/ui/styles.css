@@ -1,146 +1,165 @@
-/* The controller's stylesheet.
- *
- * Plain CSS, no preprocessor and no framework. The "Windows 11" feel this aims at -- Mica-adjacent
- * neutrals, Segoe UI Variable, 8px radii -- is about a dozen rules, and a Tailwind build step to
- * produce a dozen rules would add a Node toolchain to a Rust project for no gain.
- *
- * The palette is defined once as custom properties and respects the OS light/dark setting, because
- * a controller that ignores the system theme looks broken next to every other window on the
- * desktop. */
+/* DroidLab controller: macOS "liquid glass" look.
+ * Plain CSS. Translucent surfaces use backdrop-filter blur + saturate over a soft gradient
+ * backdrop, with a thin inner highlight and a long soft shadow. Light and dark follow the OS;
+ * reduced-transparency / reduced-motion users get solid surfaces and no transitions. */
 
 :root {
   color-scheme: light dark;
-
-  --bg: #f3f3f3;
-  --surface: #ffffff;
-  --border: #e0e0e0;
-  --text: #1b1b1b;
-  --muted: #6b6b6b;
-  --accent: #0f6cbd;
-  --ok: #2f6f4e;
-  --bad: #b3261e;
-  --radius: 8px;
-
-  font-family: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
+  --text: #1d1d1f;
+  --muted: #6e6e73;
+  --glass: rgba(255, 255, 255, 0.58);
+  --glass-strong: rgba(255, 255, 255, 0.78);
+  --edge: rgba(255, 255, 255, 0.7);
+  --line: rgba(0, 0, 0, 0.08);
+  --shadow: 0 10px 34px rgba(20, 30, 60, 0.14);
+  --accent: #0a84ff;
+  --accent-2: #5e5ce6;
+  --ok: #1f9d55;
+  --bad: #d6322b;
+  --radius: 20px;
+  --radius-sm: 12px;
+  font-family: -apple-system, "SF Pro Text", "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #202020;
-    --surface: #2b2b2b;
-    --border: #3a3a3a;
-    --text: #f0f0f0;
-    --muted: #a0a0a0;
-    --accent: #479ef5;
-    --ok: #6ccb8f;
+    --text: #f5f5f7;
+    --muted: #a1a1a8;
+    --glass: rgba(40, 42, 54, 0.5);
+    --glass-strong: rgba(54, 56, 70, 0.72);
+    --edge: rgba(255, 255, 255, 0.16);
+    --line: rgba(255, 255, 255, 0.1);
+    --shadow: 0 12px 40px rgba(0, 0, 0, 0.45);
+    --accent: #409cff;
+    --accent-2: #7d7aff;
+    --ok: #4cd98a;
     --bad: #ff6b64;
   }
 }
 
-* {
-  box-sizing: border-box;
-}
+* { box-sizing: border-box; }
 
 body {
   margin: 0;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
-  background: var(--bg);
   color: var(--text);
   font-size: 14px;
+  line-height: 1.45;
+  background: #e9edf5;
+  -webkit-font-smoothing: antialiased;
+}
+@media (prefers-color-scheme: dark) { body { background: #0e1018; } }
+
+.backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background:
+    radial-gradient(60vmax 45vmax at 12% 8%, rgba(10, 132, 255, 0.35), transparent 60%),
+    radial-gradient(55vmax 45vmax at 90% 12%, rgba(191, 90, 242, 0.28), transparent 60%),
+    radial-gradient(60vmax 50vmax at 70% 95%, rgba(48, 209, 190, 0.26), transparent 60%);
 }
 
-/* The title bar area. `-webkit-app-region: drag` is intentionally not set: the window uses the
- * native frame, so a custom drag region would give a second, conflicting way to move it. */
+.glass {
+  background: var(--glass);
+  -webkit-backdrop-filter: blur(28px) saturate(180%);
+  backdrop-filter: blur(28px) saturate(180%);
+  border: 1px solid var(--edge);
+  box-shadow: var(--shadow), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+@media (prefers-reduced-transparency: reduce) {
+  .glass { background: var(--glass-strong); -webkit-backdrop-filter: none; backdrop-filter: none; }
+}
+
 .bar {
-  padding: 16px 20px 12px;
-  border-bottom: 1px solid var(--border);
-  background: var(--surface);
+  margin: 14px 18px 0;
+  padding: 12px 18px;
+  border-radius: var(--radius);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
-
-.bar h1 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 600;
+.brand { display: flex; align-items: center; gap: 10px; }
+.logo {
+  width: 22px; height: 22px; border-radius: 7px;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.5), 0 2px 8px rgba(10, 132, 255, 0.4);
 }
-
-.identity {
-  margin: 4px 0 0;
-  color: var(--muted);
-  font-size: 12px;
-}
+.bar h1 { margin: 0; font-size: 17px; font-weight: 650; letter-spacing: -0.01em; }
+.identity { margin: 0; color: var(--muted); font-size: 12px; text-align: right; }
 
 main {
   flex: 1;
+  width: 100%;
+  max-width: 1080px;
+  margin: 0 auto;
   display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  padding: 16px 20px;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 16px;
+  padding: 16px 18px;
   align-content: start;
 }
-
-@media (max-width: 820px) {
-  main {
-    grid-template-columns: 1fr;
-  }
+.hero { grid-row: span 3; align-self: start; }
+@media (max-width: 860px) {
+  main { grid-template-columns: 1fr; }
+  .hero { grid-row: auto; }
 }
 
-.panel {
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: var(--radius);
-  padding: 14px 16px;
-}
+.panel { border-radius: var(--radius); padding: 18px 20px; }
+.panel h2 { margin: 0 0 10px; font-size: 15px; font-weight: 650; letter-spacing: -0.01em; }
+.hero h2 { font-size: 20px; }
+#phone h3 { font-size: 12px; margin: 16px 0 4px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
 
-.panel h2 {
-  margin: 0 0 8px;
-  font-size: 13px;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
-}
+.empty { margin: 0; color: var(--muted); font-size: 13px; }
+.hint { color: var(--muted); font-size: 13px; margin: 4px 0 10px; }
+.hint b { color: var(--text); font-weight: 600; }
 
-.empty {
-  margin: 0;
-  color: var(--muted);
-  font-size: 13px;
-}
+.foot { margin: 0 18px 14px; padding: 8px 16px; border-radius: 14px; }
+.status { font-family: ui-monospace, "SF Mono", "Cascadia Mono", Consolas, monospace; font-size: 12px; color: var(--muted); margin: 6px 0 0; }
+.status.ok { color: var(--ok); }
+.status.bad { color: var(--bad); }
 
-.foot {
-  padding: 8px 20px 12px;
-  border-top: 1px solid var(--border);
-  background: var(--surface);
+.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; }
+.row input {
+  flex: 1 1 160px; min-width: 0; padding: 9px 12px; color: var(--text);
+  border: 1px solid var(--line); border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.45); outline: none; font: inherit;
+  transition: border-color .15s, box-shadow .15s, background .15s;
 }
+@media (prefers-color-scheme: dark) { .row input { background: rgba(0, 0, 0, 0.25); } }
+.row input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 28%, transparent); }
+#remote-code { font-size: 22px; letter-spacing: 0.35em; text-align: center; font-variant-numeric: tabular-nums; font-weight: 600; }
 
-.status {
-  font-family: ui-monospace, "Cascadia Mono", Consolas, monospace;
-  font-size: 12px;
-  color: var(--muted);
+.row button {
+  padding: 9px 16px; border: 1px solid var(--line); border-radius: 999px; font: inherit; font-weight: 550;
+  color: var(--text); background: var(--glass-strong); cursor: pointer;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.4);
+  transition: transform .12s, background .15s, border-color .15s, opacity .15s;
 }
-
-.status.ok {
-  color: var(--ok);
-}
-
-.status.bad {
-  color: var(--bad);
-}
-
-/* Phone panel */
-.row { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
-.row input { flex: 1 1 160px; padding: 6px 8px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); }
-.row button { padding: 6px 12px; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); color: var(--text); cursor: pointer; }
 .row button:hover:not(:disabled) { border-color: var(--accent); }
-.row button:disabled { opacity: 0.5; cursor: default; }
+.row button:active:not(:disabled) { transform: scale(0.97); }
+.row button:disabled { opacity: 0.45; cursor: default; }
+#remote-pair:not(:disabled), #remote-connect:not(:disabled), #qr-start, #connect-go {
+  color: #fff; border-color: transparent;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--accent) 90%, #fff), var(--accent));
+  box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 40%, transparent), inset 0 1px 0 rgba(255, 255, 255, 0.35);
+}
+
 .list { list-style: none; padding: 0; margin: 8px 0; }
-.list li { padding: 2px 0; font-family: Consolas, monospace; font-size: 12px; }
-.list li.muted, .hint { color: var(--muted); }
-.hint { font-size: 12px; margin: 4px 0; }
-#phone h3 { font-size: 13px; margin: 14px 0 4px; }
-#qr { display: block; margin: 8px 0; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; }
+.list li { padding: 3px 0; font-family: ui-monospace, "SF Mono", Consolas, monospace; font-size: 12px; }
+.list li.muted { color: var(--muted); }
+
+#qr, #remote-qr {
+  display: block; margin: 12px auto; max-width: min(100%, 260px); height: auto;
+  image-rendering: pixelated; border-radius: 16px; padding: 12px; background: #fff;
+  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.18);
+}
 [hidden] { display: none !important; }
 
-.advanced { margin: 0 0 8px; }
-.advanced summary { cursor: pointer; color: var(--muted, #9aa4b2); font-size: .9rem; margin-bottom: 8px; }
+.advanced { margin: 0 0 6px; }
+.advanced summary { cursor: pointer; color: var(--muted); font-size: 12px; margin-bottom: 6px; user-select: none; }
+
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }

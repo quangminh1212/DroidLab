@@ -7,13 +7,37 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <header class="bar">
-      <h1>DroidLab</h1>
+    <div class="backdrop" aria-hidden="true"></div>
+    <header class="bar glass">
+      <div class="brand"><span class="logo" aria-hidden="true"></span><h1>DroidLab</h1></div>
       <p id="identity" class="identity">starting…</p>
     </header>
 
     <main>
-      <section class="panel">
+      <section class="panel glass hero" id="remote">
+        <h2>Connect from anywhere</h2>
+        <p class="hint">
+          <b>1</b> In the DroidLab app tap <b>Scan invite QR</b> and scan this code. <b>2</b> Tap <b>Get 6-digit pairing code</b> and type the code below.
+        </p>
+        <details class="advanced">
+          <summary>Relay settings</summary>
+          <div class="row">
+            <input id="relay-url" value="wss://adb.xlabrnd.com" placeholder="wss://adb.xlabrnd.com" autocomplete="off" spellcheck="false" />
+            <button id="remote-start" type="button">Restart QR</button>
+            <button id="remote-stop" type="button" hidden>Stop</button>
+          </div>
+        </details>
+        <canvas id="remote-qr" width="0" height="0" hidden aria-label="Remote pairing QR code"></canvas>
+        <p id="remote-state" class="empty">Not started.</p>
+        <div class="row">
+          <input id="remote-code" placeholder="6-digit code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" />
+          <button id="remote-pair" type="button" disabled>Pair + connect</button>
+          <button id="remote-connect" type="button" disabled>Connect</button>
+        </div>
+        <p id="remote-msg" class="status" role="status"></p>
+      </section>
+
+      <section class="panel glass">
         <h2>Devices</h2>
         <!--
           The list is empty and says so. Nothing here claims to have found a device, because
@@ -23,8 +47,8 @@
         <p id="devices" class="empty">No devices yet — discovery is not implemented.</p>
       </section>
 
-      <section class="panel" id="phone">
-        <h2>Phone (ADB, no cable)</h2>
+      <section class="panel glass" id="phone">
+        <h2>Same Wi-Fi</h2>
         <p id="phone-state" class="empty">Checking adb…</p>
         <ul id="phone-devices" class="list"></ul>
 
@@ -53,36 +77,13 @@
         <p id="phone-msg" class="status" role="status"></p>
       </section>
 
-      <section class="panel" id="remote">
-        <h2>Remote (different Wi-Fi, via your Cloudflare relay)</h2>
-        <p class="hint">
-          Open the DroidLab app on the phone, tap <b>Scan invite QR</b>, scan the code below, then type the 6-digit pairing code shown on the phone.
-        </p>
-        <details class="advanced">
-          <summary>Relay settings</summary>
-          <div class="row">
-            <input id="relay-url" value="wss://adb.xlabrnd.com" placeholder="wss://adb.xlabrnd.com" autocomplete="off" spellcheck="false" />
-            <button id="remote-start" type="button">Restart QR</button>
-            <button id="remote-stop" type="button" hidden>Stop</button>
-          </div>
-        </details>
-        <canvas id="remote-qr" width="0" height="0" hidden aria-label="Remote pairing QR code"></canvas>
-        <p id="remote-state" class="empty">Not started.</p>
-        <div class="row">
-          <input id="remote-code" placeholder="6-digit code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" />
-          <button id="remote-pair" type="button" disabled>Pair + connect</button>
-          <button id="remote-connect" type="button" disabled>Connect</button>
-        </div>
-        <p id="remote-msg" class="status" role="status"></p>
-      </section>
-
-      <section class="panel">
+      <section class="panel glass">
         <h2>Session</h2>
         <p id="session" class="empty">Not connected.</p>
       </section>
     </main>
 
-    <footer class="foot">
+    <footer class="foot glass">
       <span id="status" class="status">—</span>
     </footer>
 
