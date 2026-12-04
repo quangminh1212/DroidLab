@@ -56,18 +56,20 @@
       <section class="panel" id="remote">
         <h2>Remote (different Wi-Fi, via your Cloudflare relay)</h2>
         <p class="hint">
-          Open the DroidLab app on the phone, tap <b>Scan QR</b>, and scan the code below. The phone
-          and this PC then reach each other through the relay, on any network.
+          Open the DroidLab app on the phone, tap <b>Scan invite QR</b>, scan the code below, then type the 6-digit pairing code shown on the phone.
         </p>
-        <div class="row">
-          <input id="relay-url" value="wss://adb.xlabrnd.com" placeholder="wss://adb.xlabrnd.com" autocomplete="off" spellcheck="false" />
-          <button id="remote-start" type="button">Show QR for phone</button>
-          <button id="remote-stop" type="button" hidden>Stop</button>
-        </div>
+        <details class="advanced">
+          <summary>Relay settings</summary>
+          <div class="row">
+            <input id="relay-url" value="wss://adb.xlabrnd.com" placeholder="wss://adb.xlabrnd.com" autocomplete="off" spellcheck="false" />
+            <button id="remote-start" type="button">Restart QR</button>
+            <button id="remote-stop" type="button" hidden>Stop</button>
+          </div>
+        </details>
         <canvas id="remote-qr" width="0" height="0" hidden aria-label="Remote pairing QR code"></canvas>
         <p id="remote-state" class="empty">Not started.</p>
         <div class="row">
-          <input id="remote-code" placeholder="6-digit code (only for first-time pairing)" inputmode="numeric" autocomplete="off" />
+          <input id="remote-code" placeholder="6-digit code" inputmode="numeric" maxlength="6" pattern="[0-9]*" autocomplete="off" />
           <button id="remote-pair" type="button" disabled>Pair + connect</button>
           <button id="remote-connect" type="button" disabled>Connect</button>
         </div>

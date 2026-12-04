@@ -218,6 +218,8 @@ function wireRemote() {
       $("remote-stop").hidden = false;
       $("remote-start").hidden = true;
       remoteMsg("");
+      $("remote-stop").hidden = true; // auto-run: keep the controls out of the way
+      $("remote-start").hidden = false;
       clearInterval(remotePoll);
       remotePoll = setInterval(() => refreshRemote().catch(() => {}), 2000);
       await refreshRemote();
@@ -245,11 +247,23 @@ function wireRemote() {
   $("remote-connect").addEventListener("click", () =>
     run("Connecting through the relay", () => invoke("remote_connect")),
   );
-  $("remote-pair").addEventListener("click", () =>
+  const pairNow = () =>
     run("Pairing through the relay", () =>
       invoke("remote_pair", { code: $("remote-code").value.trim() }),
-    ),
-  );
+    );
+  $("remote-pair").addEventListener("click", pairNow);
+  // Typing the sixth digit pairs straight away, so the whole flow is: scan, type the code.
+  $("remote-code").addEventListener("input", () => {
+    const digits = $("remote-code").value.replace(/\D/g, "").slice(0, 6);
+    $("remote-code").value = digits;
+    if (digits.length === 6 && !$("remote-pair").disabled) pairNow();
+  });
+  $("remote-code").addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !$("remote-pair").disabled) pairNow();
+  });
+
+  // Show the QR as soon as the app opens: nothing to fill in first.
+  $("remote-start").click();
 }
 
 document.addEventListener("DOMContentLoaded", () => {

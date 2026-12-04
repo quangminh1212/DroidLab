@@ -141,3 +141,6 @@ main {
 #phone h3 { font-size: 13px; margin: 14px 0 4px; }
 #qr { display: block; margin: 8px 0; max-width: 100%; height: auto; image-rendering: pixelated; border-radius: 4px; }
 [hidden] { display: none !important; }
+
+.advanced { margin: 0 0 8px; }
+.advanced summary { cursor: pointer; color: var(--muted, #9aa4b2); font-size: .9rem; margin-bottom: 8px; }
