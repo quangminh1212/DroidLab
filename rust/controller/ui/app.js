@@ -197,11 +197,13 @@ function stopRemoteUi() {
   $("remote-state").textContent = "Not started.";
 }
 
+const DEFAULT_RELAY_URL = "wss://adb.xlabrnd.com";
+
 function wireRemote() {
   try {
-    $("relay-url").value = localStorage.getItem("droidlab.relayUrl") ?? "";
+    $("relay-url").value = localStorage.getItem("droidlab.relayUrl") || DEFAULT_RELAY_URL;
   } catch {
-    // storage unavailable: the field simply starts empty
+    $("relay-url").value = DEFAULT_RELAY_URL; // storage unavailable: fall back to the default
   }
 
   $("remote-start").addEventListener("click", async () => {
