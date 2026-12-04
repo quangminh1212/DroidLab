@@ -152,6 +152,7 @@ class MainActivity : Activity() {
                 Toast.makeText(this, "Copied", Toast.LENGTH_SHORT).show()
             }
         })
+        col.addView(button("Get 6-digit pairing code") { openPairingCode() })
         col.addView(button("Open Developer options") {
             open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "Turn on Developer options first")
         })
@@ -256,6 +257,29 @@ class MainActivity : Activity() {
             requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 7) // optional
         }
         RelayService.start(this, text)
+    }
+
+    /**
+     * Takes the user to Wireless debugging, where "Pair device with pairing code" shows the
+     * 6 digits to type on the computer. Falls back to Developer options if this phone's Settings
+     * does not expose the page (Android 10 and older have no such page at all).
+     */
+    private fun openPairingCode() {
+        val direct = Intent().setClassName(
+            "com.android.settings",
+            "com.android.settings.Settings\$WirelessDebuggingActivity",
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val opened = Build.VERSION.SDK_INT >= 30 && runCatching { startActivity(direct) }.isSuccess
+        if (opened) {
+            Toast.makeText(this, "Tap \"Pair device with pairing code\" and type the 6 digits on the computer", Toast.LENGTH_LONG).show()
+        } else {
+            Toast.makeText(
+                this,
+                "Open Wireless debugging > Pair device with pairing code (Android 11 or newer)",
+                Toast.LENGTH_LONG,
+            ).show()
+            open(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS, "Turn on Developer options first")
+        }
     }
 
     private fun open(action: String, failure: String) {
