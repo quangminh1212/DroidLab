@@ -15,8 +15,8 @@ android {
         applicationId = "dev.droidlab.agent"
         minSdk = 26 // installs on Android 8+; Wireless debugging itself needs 11 (API 30), older phones use `adb tcpip`
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.1.3"
+        versionCode = 5
+        versionName = "0.1.4"
     }
 
     compileOptions {
